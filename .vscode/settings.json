@@ -32,16 +32,7 @@
   "customLocalFormatters.formatters": [
     {
       "command": "bun fmt --stdin-filepath ${file}",
-      "languages": [
-        "typescript",
-        "typescriptreact",
-        "javascript",
-        "json",
-        "jsonc",
-        "markdown",
-        "yaml",
-        "toml"
-      ]
+      "languages": ["typescript", "typescriptreact", "javascript", "json", "jsonc", "markdown", "yaml", "toml"]
     }
   ],
   "npm.exclude": "**/node_modules/**",

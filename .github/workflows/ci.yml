@@ -31,7 +31,7 @@ jobs:
         run: bun audit
       - run: bun run check
       - run: bun run lint
-      - run: bun fmt --check packages .github/workflows ./*.md ./*.yml package.json
+      - run: bun fmt --check
       - run: bun test
       - name: Build and run the Bun CLI bundle
         working-directory: ${{ runner.temp }}
