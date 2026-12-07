@@ -1,0 +1,16 @@
+# OS-specific files
+.DS_Store
+
+# Project artifacts
+/coverage/
+/.backup/
+/.artifacts/
+/.worktrees/
+.env
+
+dist/
+node_modules/
+tsconfig.tsbuildinfo
+
+# Agents internal documentation
+/.agents/doc/

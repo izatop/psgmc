@@ -1,0 +1,63 @@
+{
+  "editor.detectIndentation": false,
+  "editor.defaultFormatter": "jkillian.custom-local-formatters",
+  "editor.formatOnSave": true,
+  "editor.formatOnSaveMode": "file",
+  "files.insertFinalNewline": true,
+  "files.trimFinalNewlines": true,
+  "files.trimTrailingWhitespace": true,
+  "editor.codeActionsOnSave": {
+    "source.removeUnusedImports": "explicit",
+    "source.sortImports": "never",
+    "source.organizeImports": "never"
+  },
+  "[json]": {
+    "editor.defaultFormatter": "jkillian.custom-local-formatters"
+  },
+  "[jsonc]": {
+    "editor.defaultFormatter": "jkillian.custom-local-formatters"
+  },
+  "[typescript]": {
+    "editor.defaultFormatter": "jkillian.custom-local-formatters"
+  },
+  "[typescriptreact]": {
+    "editor.defaultFormatter": "jkillian.custom-local-formatters"
+  },
+  "[sql]": {
+    "editor.defaultFormatter": "sqlfluff.vscode-sqlfluff"
+  },
+  "[markdown]": {
+    "editor.defaultFormatter": "jkillian.custom-local-formatters"
+  },
+  "customLocalFormatters.formatters": [
+    {
+      "command": "bun fmt --stdin-filepath ${file}",
+      "languages": [
+        "typescript",
+        "typescriptreact",
+        "javascript",
+        "json",
+        "jsonc",
+        "markdown",
+        "yaml",
+        "toml"
+      ]
+    }
+  ],
+  "npm.exclude": "**/node_modules/**",
+  "search.exclude": {
+    "**/node_modules/**": true,
+    "**/dist/**": true,
+    "**/.yarn/**": true,
+    "**/.pnp.*": true
+  },
+  "files.watcherExclude": {
+    "**/node_modules/**": true,
+    "**/dist/**": true,
+    "**/.yarn/**": true,
+    "**/.pnp.*": true
+  },
+  "npm.packageManager": "bun",
+  "npm.scriptRunner": "bun",
+  "js/ts.tsdk.path": "node_modules/typescript"
+}

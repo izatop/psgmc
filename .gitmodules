@@ -1,0 +1,3 @@
+[submodule "vendor/typesec"]
+	path = vendor/typesec
+	url = git@github.com:izatop/typesec.git

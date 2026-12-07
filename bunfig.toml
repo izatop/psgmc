@@ -1,0 +1,25 @@
+[install]
+linker = "isolated"
+globalStore = true
+
+minimumReleaseAge = 259200
+minimumReleaseAgeExcludes = ["@types/bun@1.4.5", "bun-types@1.4.5", "undici-types@8.13.1"]
+
+[fmt]
+flavor = "oxfmt"
+bracketSpacing = false
+arrowParens = "always"
+bracketSameLine = true
+semi = true
+sortImports = true
+sortPackageJson = true
+
+# vendor/ at the project root holds git submodules. Each is formatted, linted and tested in its own
+# repository, so this project skips them here, in [test] below and in .oxlintrc.json. The patterns
+# are anchored to the root: a directory named vendor deeper in the tree is checked like any other.
+# .dockerignore has no parser in bun fmt; listing it keeps format-on-save from failing on it.
+ignorePatterns = ["/vendor/", ".dockerignore"]
+
+[test]
+# The root vendor/ only, see [fmt] above. A leading slash would match nothing here.
+pathIgnorePatterns = ["vendor/**", "**/*.integration.test.*"]
