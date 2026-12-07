@@ -1,6 +1,6 @@
 services:
   cli:
-    image: ${PSGMC_IMAGE:-ghcr.io/izatop/psgmc:sha-6b2c99134f5122bb7eaa6cd6394856fb080b599e}
+    image: ${PSGMC_IMAGE:-ghcr.io/izatop/psgmc:latest}
     command: ["nodemon"]
     restart: unless-stopped
     volumes:

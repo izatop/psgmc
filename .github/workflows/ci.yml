@@ -146,7 +146,7 @@ jobs:
           printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           trap 'docker logout ghcr.io >/dev/null' EXIT
           docker load -i "$RUNNER_TEMP/psgmc.tar.gz"
-          for tag in "$GITHUB_REF_NAME" "sha-$GITHUB_SHA"; do
+          for tag in "$GITHUB_REF_NAME" "sha-$GITHUB_SHA" latest; do
             docker tag psgmc:ci "$image:$tag"
             docker push "$image:$tag"
           done
