@@ -4,16 +4,16 @@ On a Swarm manager, save [compose.stack.yml](examples/swarm/compose.stack.yml) i
 
 ## Create the vault key on the host
 
-For a **new vault**, run this once as the deployment operator. The CLI requires exactly 32 raw bytes. Use the binary output of `openssl rand 32`. The shell protects an existing key from being overwritten.
+For a **new vault**, open a root shell on the manager (`sudo -i`). Generate the key at the stack's default host path. The CLI requires exactly 32 raw bytes. The shell protects an existing key from being overwritten.
 
 ```sh
-install -d -m 0700 "$HOME/.config/psgmc"
-export PSGMC_KEY_FILE="$HOME/.config/psgmc/master.key"
+install -d -m 0700 /etc/psgmc/.secrets
+export PSGMC_KEY_FILE=/etc/psgmc/.secrets/master.key
 (umask 077; set -C; openssl rand 32 > "$PSGMC_KEY_FILE")
 test "$(wc -c < "$PSGMC_KEY_FILE")" -eq 32
 ```
 
-Back up the key separately from the SQLite volume. For an **existing vault**, restore its original key and export its absolute path as `PSGMC_KEY_FILE`. Keep that path available on each deployment.
+Back up the key separately from the SQLite volume. For an **existing vault**, restore its original key at this path. If you previously generated the key under `$HOME/.config/psgmc`, keep using that same key. Set `PSGMC_KEY_FILE` to its absolute path to override the default. Run the deploy commands in the same root shell from the directory containing the manifest.
 
 ## Deploy the stack
 
