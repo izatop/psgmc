@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+fail() {
+    echo "release: $*" >&2
+    exit 1
+}
+
+[[ $# -ge 1 && $# -le 2 ]] || fail 'usage: bin/release patch|minor|major|x.y.z "description" or bin/release vX.Y.Z'
+request=$1
+message=${2:-}
+version_pattern='(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)'
+[[ $(git rev-parse --show-prefix) == "" ]] || fail 'run from the repository root'
+git fetch --quiet --tags origin
+
+if [[ $request =~ ^v${version_pattern}$ ]]; then
+    [[ $# == 1 ]] || fail 'an existing tag takes no description'
+    tag=$request
+    release=$(git rev-parse --verify "refs/tags/$tag^{commit}") || fail "unknown tag $tag"
+    git push --atomic origin "refs/tags/$tag" "+$release:refs/heads/release"
+else
+    case "$request" in
+        patch|minor|major) ;;
+        *) [[ $request =~ ^${version_pattern}$ ]] || fail 'expected patch, minor, major, x.y.z or an existing vX.Y.Z tag' ;;
+    esac
+    [[ -n $message ]] || fail 'provide a release description'
+    [[ $(git symbolic-ref --quiet --short HEAD) == main ]] || fail 'create new releases from main'
+    [[ -z $(git status --porcelain) ]] || fail 'commit or stash working tree changes first'
+    [[ $(git rev-parse HEAD) == $(git rev-parse refs/remotes/origin/main) ]] || fail 'main must match origin/main'
+
+    bun --no-env-file pm version "$request" --message "release: %s — $message"
+    tag=$(git describe --exact-match --tags HEAD)
+    release=$(git rev-parse HEAD)
+    git push --atomic origin main "refs/tags/$tag" "+$release:refs/heads/release" || {
+        echo "release: the local commit and tag are ready. Retry with:" >&2
+        echo "git push --atomic origin main refs/tags/$tag +$release:refs/heads/release" >&2
+        exit 1
+    }
+fi
+
+echo "release: $tag -> $(git rev-parse --short "$release")"
