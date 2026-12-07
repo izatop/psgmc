@@ -10,7 +10,7 @@ Run `bin/release` from the repository root. A new release requires a clean `main
 | Bump the current version                    | `bin/release patch "Fix connection handling"` (also supports `minor` and `major`) |
 | Point the release branch at an existing tag | `bin/release v0.1.0`                                                              |
 
-Bun updates the root package version, commits it, and creates a stable tag. The script pushes `main`, the tag, and the `release` branch atomically. A new tag triggers the [CI workflow](../.github/workflows/ci.yml), which publishes the tested CLI to GitHub Releases. Selecting an already published tag moves the branch pointer only. To retry a failed publication for that tag, rerun the failed workflow in Actions. The [installation guide](binary.md#install-from-github-releases) links to the latest release asset.
+Bun updates the root package version, commits it, and creates a stable tag. The script pushes `main`, the tag, and the `release` branch atomically. A new tag triggers the [CI workflow](../.github/workflows/ci.yml), which publishes the tested CLI to GitHub Releases and the [versioned container image](images.md) to GHCR. Selecting an already published tag moves the branch pointer only. To retry a failed publication for that tag, rerun the failed workflow in Actions. The [installation guide](binary.md#install-from-github-releases) links to the latest release asset.
 
 Follow the [engineering and code style rules](../AGENTS.md) when changing the project. The [command reference](commands.md) covers the operations available through the local launcher.
 
