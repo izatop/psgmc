@@ -1,8 +1,7 @@
 import {Command} from "@commander-js/extra-typings";
-import {connect} from "@psgmc/postgres";
 import {profile} from "@psgmc/vault";
 
-import {password, withVault} from "../io.mjs";
+import {openPostgres, password, withVault} from "../io.mjs";
 
 /**
  * Register commands for managing saved connection profiles.
@@ -33,7 +32,7 @@ export function connections() {
                 });
 
                 if (action === "add") {
-                    await using sql = connect(settings);
+                    await using sql = await openPostgres(settings);
                     await sql`SELECT 1`;
                 }
 

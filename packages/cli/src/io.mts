@@ -1,8 +1,9 @@
+import {lookup} from "node:dns/promises";
 import {readFileSync} from "node:fs";
 
 import {password as hiddenInput} from "@inquirer/prompts";
 import {connect} from "@psgmc/postgres";
-import {Vault} from "@psgmc/vault";
+import {type Profile, Vault} from "@psgmc/vault";
 import type {SQL} from "bun";
 
 /**
@@ -39,13 +40,46 @@ export function withVault<T>(fn: (vault: Vault) => T) {
 export type Context = {profile?: string; database?: string};
 
 /**
+ * Open a connection and report the endpoint and driver diagnostics if the handshake fails.
+ * @category cli
+ */
+export async function openPostgres(settings: Profile, database = settings.database) {
+    if (settings.host.includes("://") || settings.host.includes("@"))
+        throw new Error("Enter a PostgreSQL hostname or IP address in the host field.");
+    const sql = connect(settings, database);
+    try {
+        await sql.connect();
+        return sql;
+    } catch (error) {
+        await sql.close();
+        const message = error instanceof Error ? error.message : "Connection failed";
+        const code = error instanceof Error && "code" in error ? String(error.code) : "";
+        let detail = message;
+        if (code === "ERR_POSTGRES_CONNECTION_REFUSED") {
+            try {
+                const addresses = await lookup(settings.host, {all: true});
+                detail += ". Host resolves to " + addresses.map(({address}) => address).join(", ");
+            } catch (lookupError) {
+                detail += ". DNS lookup failed";
+                if (lookupError instanceof Error && "code" in lookupError) detail += " (" + lookupError.code + ")";
+            }
+        }
+
+        throw new Error(
+            `PostgreSQL host=${settings.host} port=${settings.port} database=${database} tls=${settings.tls}: ${detail}` +
+                (code ? ` [${code}]` : ""),
+        );
+    }
+}
+
+/**
  * Run an operation against the selected database and print its JSON result.
  * @category cli
  */
 export async function withPostgres(ctx: Context, fn: (sql: SQL) => Promise<unknown>) {
     if (!ctx.profile) throw new Error("Select a connection with --profile <name>");
     const settings = withVault((v) => v.get(ctx.profile!));
-    await using sql = connect(settings, ctx.database);
+    await using sql = await openPostgres(settings, ctx.database);
     const result = await fn(sql);
 
     console.log(JSON.stringify(result ?? {ok: true}, null, 2));

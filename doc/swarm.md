@@ -44,6 +44,22 @@ docker service inspect psgmc_cli --format '{{json .Spec.TaskTemplate.ContainerSp
 
 Keep the same stack name and volume on updates. For a private registry add `--with-registry-auth` to the deploy command.
 
+### Diagnose permission denied when opening the key
+
+On the node running the task, use the same exec user as the failing CLI session. Inspect the process identity, directory permissions, and mounted file metadata:
+
+```sh
+docker exec "$CONTAINER_ID" sh -c 'id; ls -ldn /run/secrets /run/secrets/psgmc-key'
+```
+
+With the supplied stack and image, the CLI runs as UID 1000 and the key is a regular file owned by `1000:1000` with mode `0400`. The directory must allow that user to traverse it. If the values differ, inspect the deployed service's secret settings on the manager:
+
+```sh
+docker service inspect psgmc_cli --format '{{json .Spec.TaskTemplate.ContainerSpec.Secrets}}'
+```
+
+Compare the target name, UID, GID, and mode with the service's `secrets` entry in the [stack manifest](examples/swarm/compose.stack.yml). Docker reports mode `0400` as decimal `256` in JSON. Correct the service declaration or exec user and redeploy with the original key. If the service spec matches, check that the inspected container is the current task.
+
 ## Operating the deployed CLI
 
 The image installs `cli` in `/usr/local/bin`. The `nodemon` process keeps the task available between sessions and exits on SIGTERM or SIGINT.

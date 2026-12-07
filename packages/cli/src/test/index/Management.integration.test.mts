@@ -37,6 +37,20 @@ test("manage profiles, database access, users and group membership through CLI a
     expect(() => cli("connection", "add", "no-secret", ...endpoint)).toThrow("--password-stdin");
     expect(() => withPassword(initial, "connection", "add", "bad-auth", ...endpoint)).toThrow(/authentication/i);
     expect(() =>
+        withPassword(
+            initial,
+            "connection",
+            "add",
+            "unreachable",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            "1",
+            "--user",
+            "postgres",
+        ),
+    ).toThrow(/host=127\.0\.0\.1 port=1 database=postgres tls=verify-full: .*ERR_POSTGRES_CONNECTION_REFUSED/);
+    expect(() =>
         withPassword(admin, "connection", "add", "bad-db", ...endpoint, "--database-name", "missing_database"),
     ).toThrow(/does not exist/i);
     expect(cli("connection", "list")).toEqual([]);
