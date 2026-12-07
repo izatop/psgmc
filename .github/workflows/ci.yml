@@ -96,6 +96,19 @@ jobs:
           docker exec psgmc-ci cli role apply --help
           docker stop -t 5 psgmc-ci
           test "$(docker inspect -f '{{.State.ExitCode}}' psgmc-ci)" = 0
+      - name: Verify the vault secret on a single-node Swarm
+        env:
+          PSGMC_IMAGE: psgmc:ci
+          PSGMC_SECRET_NAME: psgmc-ci-vault
+        run: |
+          docker swarm init --advertise-addr 127.0.0.1
+          trap 'docker swarm leave --force >/dev/null' EXIT
+          openssl rand 32 | docker secret create "$PSGMC_SECRET_NAME" -
+          PSGMC_NODE=$(docker node inspect self --format '{{.Description.Hostname}}')
+          export PSGMC_NODE
+          timeout 120 docker stack deploy --detach=false --resolve-image never -c compose.stack.yml smoke
+          task=$(docker ps -q --filter label=com.docker.swarm.service.name=smoke_cli)
+          docker exec "$task" cli connection list
       - if: github.event_name == 'push' && github.ref_type == 'tag'
         run: docker save psgmc:ci | gzip -1 > "$RUNNER_TEMP/psgmc.tar.gz"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

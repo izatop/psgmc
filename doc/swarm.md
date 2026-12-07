@@ -1,47 +1,39 @@
 # Deploy with Docker Swarm
 
-On a Swarm manager, save [compose.stack.yml](examples/swarm/compose.stack.yml) in your deployment directory. You need Docker, OpenSSL, and the published CLI image. Choose a task node that can reach PostgreSQL and holds the vault volume.
+The stack expects an external Swarm secret named `psgmc-key`. Swarm mounts it read-only at `/run/secrets/psgmc-key` for the CLI (UID 1000). The `profiles` volume holds the encrypted SQLite database. Use one replica and constrain it to the node holding that volume. [Docker Swarm secrets](https://docs.docker.com/engine/swarm/secrets/)
 
-## Create the vault key on the host
+## Provision the secret once
 
-For a **new vault**, open a root shell on the manager (`sudo -i`). Generate the key at the stack's default host path. The CLI requires exactly 32 raw bytes. The shell protects an existing key from being overwritten.
-
-```sh
-install -d -m 0700 /etc/psgmc/.secrets
-export PSGMC_KEY_FILE=/etc/psgmc/.secrets/master.key
-(umask 077; set -C; openssl rand 32 > "$PSGMC_KEY_FILE")
-test "$(wc -c < "$PSGMC_KEY_FILE")" -eq 32
-```
-
-Back up the key separately from the SQLite volume. For an **existing vault**, restore its original key at this path. If you previously generated the key under `$HOME/.config/psgmc`, keep using that same key. Set `PSGMC_KEY_FILE` to its absolute path to override the default. Run the deploy commands in the same root shell from the directory containing the manifest.
-
-## Deploy the stack
-
-| Step                      | Action                                                                                                                                                   |
-| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Select the image and node | Export `PSGMC_IMAGE=ghcr.io/izatop/psgmc:v0.1.1` or [another release](images.md). Set `PSGMC_NODE` to the Swarm hostname holding the volume.             |
-| Deploy or update          | Run `docker stack deploy -c compose.stack.yml psgmc` in the deployment directory. For a private image, add `--with-registry-auth` before the stack name. |
-| Verify                    | Run `docker service ps psgmc_cli` to locate the running task and `docker secret inspect psgmc_psgmc-key` to inspect the secret metadata.                 |
-
-With the supplied manifest, Docker creates the stack-scoped secret from the file and mounts it at `/run/secrets/psgmc-key` for UID 1000. Reuse the same stack name, volume, and key on updates.
-
-## Use a pre-created Swarm secret
-
-If you manage secrets separately, create the secret once on a manager from the same backed-up key file:
+For a **new vault**, generate 32 random bytes once with your secret manager and retain the original for recovery. For an **existing vault**, use its original key. An automation runner with access to the Swarm manager can import it through stdin. In this example, the secret manager exposes the raw bytes to the provisioning job as a temporary file. Keep the backup separate from the database volume.
 
 ```sh
-docker secret create psgmc-key "$PSGMC_KEY_FILE"
+set -eu
+name=${PSGMC_SECRET_NAME:-psgmc-key}
+if ! docker secret inspect "$name" >/dev/null 2>&1; then
+    test "$(wc -c < "$VAULT_KEY_INPUT")" -eq 32
+    docker secret create "$name" - < "$VAULT_KEY_INPUT"
+fi
 ```
 
-Replace only the top-level `secrets` section of the manifest with the following. Keep the service's secret mount as supplied.
+Use one provisioning job per vault. Subsequent deployments need only the Swarm secret name. If multiple stacks share a cluster, assign each vault its own secret name. When upgrading an installation that sourced the key from `/etc/psgmc/.secrets/master.key`, import that same key into the external secret before deploying against the existing volume.
 
-```yaml
-secrets:
-    psgmc-key:
-        external: true
+## Deploy from CI
+
+Point the runner's Docker context at a Swarm manager. Supply the [stack manifest](examples/swarm/compose.stack.yml) as a deployment artifact. Set `STACK_MANIFEST` to its path; the task node needs neither the manifest nor a checkout.
+
+| Input               | Value                                                                |
+| ------------------- | -------------------------------------------------------------------- |
+| `PSGMC_IMAGE`       | Published image reference, preferably a [release digest](images.md). |
+| `PSGMC_NODE`        | Swarm hostname of the node holding the vault volume.                 |
+| `PSGMC_SECRET_NAME` | External secret name. Defaults to `psgmc-key`.                       |
+
+```sh
+docker stack deploy --detach=false -c "$STACK_MANIFEST" psgmc
+docker service ps psgmc_cli
+docker service inspect psgmc_cli --format '{{json .Spec.TaskTemplate.ContainerSpec.Secrets}}'
 ```
 
-The stack then uses the existing `psgmc-key` secret on each deployment. [Docker secrets reference](https://docs.docker.com/reference/compose-file/secrets/)
+Keep the same stack name and volume on updates. For a private registry add `--with-registry-auth` to the deploy command.
 
 ## Operating the deployed CLI
 

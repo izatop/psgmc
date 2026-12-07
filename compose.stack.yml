@@ -20,4 +20,5 @@ volumes:
   profiles: {}
 secrets:
   psgmc-key:
-    file: ${PSGMC_KEY_FILE:-/etc/psgmc/.secrets/master.key}
+    external: true
+    name: ${PSGMC_SECRET_NAME:-psgmc-key}
