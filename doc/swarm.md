@@ -4,6 +4,15 @@ The stack expects an external Swarm secret named `psgmc-key`. Swarm mounts it re
 
 ## Provision the secret once
 
+For a new, disposable vault, a Swarm manager can generate the key directly into Docker. Run this once using Bash:
+
+```sh
+set -o pipefail
+openssl rand 32 | docker secret create psgmc-key -
+```
+
+This creates no host file. To recover a production vault on another cluster, retain a protected copy of its original key using the provisioning procedure below.
+
 For a **new vault**, generate 32 random bytes once with your secret manager and retain the original for recovery. For an **existing vault**, use its original key. An automation runner with access to the Swarm manager can import it through stdin. In this example, the secret manager exposes the raw bytes to the provisioning job as a temporary file. Keep the backup separate from the database volume.
 
 ```sh
