@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+export LC_COLLATE=C
+shopt -s nullglob
+
+compose=(docker compose -f compose.yml)
+for profile in dist/network-profile-*.yml; do
+    compose+=(-f "$profile")
+done
+
+run=(run --rm)
+if [[ ! -t 0 || ! -t 1 ]]; then
+    run+=(-T)
+fi
+
+exec "${compose[@]}" "${run[@]}" cli "$@"

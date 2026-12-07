@@ -1,0 +1,12 @@
+{
+  "name": "@psgmc/vault",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.mts"
+  },
+  "dependencies": {
+    "@typesec/pipe": "workspace:*",
+    "zod": "catalog:"
+  }
+}

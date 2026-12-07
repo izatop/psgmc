@@ -3,6 +3,7 @@
   "private": true,
   "workspaces": {
     "packages": [
+      "packages/*",
       "vendor/*/packages/**"
     ],
     "catalog": {
@@ -21,7 +22,7 @@
     }
   },
   "type": "module",
-  "module": "index.ts",
+  "module": "packages/cli/src/main.mts",
   "scripts": {
     "typecheck": "bun check",
     "check": "bun check -b -p packages",
@@ -35,7 +36,9 @@
     "fmt:check": "bun fmt --check",
     "sync": "bun typesec sync",
     "up": "bun update -ri --latest",
-    "typesec:api": "typesec api --root vendor/typesec"
+    "typesec:api": "typesec api --root vendor/typesec",
+    "test:integration": "bin/test-in-docker .integration.test.",
+    "test:docker": "bin/test-in-docker"
   },
   "devDependencies": {
     "@types/bun": "latest",

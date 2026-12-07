@@ -1,0 +1,40 @@
+services:
+  migrations:
+    build:
+      context: .
+      target: migrations
+    network_mode: none
+    volumes:
+      - ${PSGMC_TEST_SECRETS:?use bin/test-in-docker}:/fixtures
+    command: ["init-secrets", "--directory", "/fixtures"]
+  postgres:
+    image: postgres:${PG_MAJOR:-18}
+    environment:
+      POSTGRES_PASSWORD_FILE: /run/secrets/pg-password
+      PGDATA: /var/lib/postgresql/pgdata
+    secrets: [pg-password]
+    tmpfs:
+      - /var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 1s
+      timeout: 3s
+      retries: 40
+  tests:
+    build:
+      context: .
+      target: build
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PSGMC_TEST_HOST: postgres
+      PSGMC_TEST_MAJOR: ${PG_MAJOR:-18}
+      NODE_ENV: test
+    secrets: [psgmc-key, pg-password]
+    command: ["bun", "test", "--path-ignore-patterns", "vendor/**"]
+secrets:
+  psgmc-key:
+    file: ${PSGMC_TEST_SECRETS:?use bin/test-in-docker}/master.key
+  pg-password:
+    file: ${PSGMC_TEST_SECRETS:?use bin/test-in-docker}/pg-password

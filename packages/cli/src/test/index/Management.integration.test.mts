@@ -1,0 +1,158 @@
+import {expect, test} from "bun:test";
+import {randomBytes} from "node:crypto";
+import {readFileSync} from "node:fs";
+
+import {SQL} from "bun";
+
+const entry = "/app/psgmc";
+const host = process.env.PSGMC_TEST_HOST;
+if (!host) throw new Error("Run bun run test:integration to provision an isolated PostgreSQL instance");
+
+function cli(...args: string[]) {
+    return invoke(args);
+}
+
+function withPassword(value: string, ...args: string[]) {
+    return invoke([...args, "--password-stdin"], value);
+}
+
+function invoke(args: string[], value?: string) {
+    const run = Bun.spawnSync([entry, ...args], {stdin: value === undefined ? "ignore" : Buffer.from(value + "\n")});
+    if (run.exitCode) throw new Error(run.stderr.toString().trim() || "CLI failed");
+    return JSON.parse(run.stdout.toString());
+}
+
+test("manage profiles, database access, users and group membership through CLI and guided menu", async () => {
+    const db = "test database";
+    const user = 'login "one"';
+    const role = "report readers";
+    const renamed = "renamed login";
+    const profile = ["-p", "cluster"];
+    const selected = [...profile, "-d", db];
+    const admin = readFileSync("/run/secrets/pg-password", "utf8").trimEnd();
+    const initial = randomBytes(32).toString("hex");
+    const options = {adapter: "postgres" as const, hostname: host, database: db, ssl: false as const, max: 1};
+    const endpoint = ["--host", host!, "--user", "postgres", "--tls", "disable"];
+
+    expect(() => cli("connection", "add", "no-secret", ...endpoint)).toThrow("--password-stdin");
+    expect(() => withPassword(initial, "connection", "add", "bad-auth", ...endpoint)).toThrow(/authentication/i);
+    expect(() =>
+        withPassword(admin, "connection", "add", "bad-db", ...endpoint, "--database-name", "missing_database"),
+    ).toThrow(/does not exist/i);
+    expect(cli("connection", "list")).toEqual([]);
+
+    withPassword(admin, "connection", "add", "cluster", ...endpoint);
+    expect(() => withPassword(admin, "connection", "add", "cluster", ...endpoint)).toThrow("already exists");
+    withPassword(admin, "connection", "replace", "cluster", ...endpoint);
+    expect(cli("connection", "list")).toEqual(["cluster"]);
+
+    let transcript = "";
+    let entered = false;
+    const login = Bun.spawn([entry, "connection", "add", "prompted", ...endpoint], {
+        timeout: 5000,
+        terminal: {
+            data(terminal, bytes) {
+                transcript += Buffer.from(bytes).toString();
+                if (!entered && transcript.includes("PostgreSQL password")) {
+                    entered = true;
+                    terminal.write(admin + "\r");
+                }
+            },
+        },
+    });
+
+    try {
+        expect(await login.exited).toBe(0);
+        expect(entered).toBeTrue();
+        expect(transcript.includes(admin)).toBeFalse();
+        expect(cli("connection", "list")).toContain("prompted");
+    } finally {
+        login.terminal?.close();
+    }
+
+    cli("connection", "remove", "prompted");
+    cli(...profile, "database", "add", db);
+    {
+        await using sql = new SQL({...options, username: "postgres", password: admin});
+        const [server] = await sql`SELECT current_setting('server_version_num')::int / 10000 AS major`;
+        expect(server.major).toBe(Number(process.env.PSGMC_TEST_MAJOR));
+
+        await sql.unsafe('REVOKE CONNECT ON DATABASE "test database" FROM PUBLIC');
+        await sql.unsafe("CREATE SCHEMA accounting");
+
+        withPassword(initial, ...profile, "user", "add", user);
+        cli(...profile, "role", "add", role);
+        cli(...profile, "role", "grant", role, user);
+        expect(cli(...profile, "user", "list").users).toContainEqual({name: user, roles: [role]});
+        expect(
+            cli(...selected, "user", "list", "--scope", "database").users.map((r: {name: string}) => r.name),
+        ).not.toContain(user);
+
+        await sql.unsafe('GRANT CONNECT ON DATABASE "test database" TO "report readers"');
+        expect(
+            cli(...selected, "user", "list", "--scope", "database").users.map((r: {name: string}) => r.name),
+        ).toContain(user);
+        const schemaUsers = () => cli(...selected, "user", "list", "--scope", "schema", "--schema", "accounting").users;
+        expect(schemaUsers().map((r: {name: string}) => r.name)).not.toContain(user);
+        await sql.unsafe('GRANT USAGE ON SCHEMA accounting TO "report readers"');
+        expect(schemaUsers()).toContainEqual({name: user, roles: [role]});
+        expect(cli(...selected, "user", "list", "--scope", "schema").schema).toBe("public");
+
+        await using first = new SQL({...options, username: user, password: initial});
+        expect((await first`SELECT current_user AS name`)[0].name).toBe(user);
+        withPassword(admin, ...profile, "user", "change", user, "--new-name", renamed);
+        await using updated = new SQL({...options, username: renamed, password: admin});
+        expect((await updated`SELECT current_user AS name`)[0].name).toBe(renamed);
+        await using stale = new SQL({...options, username: renamed, password: initial});
+        await expect(stale`SELECT 1`).rejects.toThrow();
+
+        const steps = [
+            ["Command group", "\x1b[B\r"],
+            ["Operation", "\r"],
+            ["Connection profile", "\r"],
+            ["Database override", "\r"],
+            ["? name", "guided database\r"],
+        ] as const;
+        let output = "";
+        let pending = "";
+        let step = 0;
+        const session = Bun.spawn([entry], {
+            timeout: 10000,
+            terminal: {
+                data(terminal, bytes) {
+                    const chunk = Buffer.from(bytes).toString();
+                    output += chunk;
+                    pending += chunk;
+                    const next = steps[step];
+                    if (next && Bun.stripANSI(pending).includes(next[0])) {
+                        step++;
+                        pending = "";
+                        terminal.write(next[1]);
+                    }
+                },
+            },
+        });
+
+        try {
+            expect(await session.exited).toBe(0);
+            expect(step).toBe(steps.length);
+            expect(output).toContain('"ok": true');
+            expect(await sql`SELECT datname FROM pg_database WHERE datname='guided database'`).toHaveLength(1);
+        } finally {
+            session.terminal?.close();
+        }
+
+        cli(...profile, "role", "revoke", role, renamed);
+        expect(cli(...profile, "user", "list").users).toContainEqual({name: renamed, roles: []});
+        cli(...profile, "user", "remove", renamed);
+        expect(cli(...profile, "user", "list").users.map((r: {name: string}) => r.name)).not.toContain(renamed);
+        expect(() => cli(...profile, "role", "remove", role)).toThrow();
+        await sql.unsafe('REVOKE USAGE ON SCHEMA accounting FROM "report readers"');
+        await sql.unsafe('REVOKE CONNECT ON DATABASE "test database" FROM "report readers"');
+        cli(...profile, "role", "remove", role);
+        expect(await sql`SELECT rolname FROM pg_roles WHERE rolname=${role}`).toHaveLength(0);
+    }
+
+    cli("connection", "remove", "cluster");
+    expect(cli("connection", "list")).toEqual([]);
+}, 30000);

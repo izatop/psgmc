@@ -1,0 +1,12 @@
+{
+  "name": "@psgmc/migrations",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/initSecrets.mts"
+  },
+  "dependencies": {
+    "@commander-js/extra-typings": "catalog:",
+    "commander": "catalog:"
+  }
+}

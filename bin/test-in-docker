@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+case "${PG_MAJOR:-}" in
+    "") versions=(18 17) ;;
+    18|17) versions=("$PG_MAJOR") ;;
+    *) echo "PG_MAJOR must be 18 or 17" >&2; exit 2 ;;
+esac
+
+mkdir -p .artifacts/.secrets
+export PSGMC_TEST_SECRETS
+PSGMC_TEST_SECRETS=$(mktemp -d "$PWD/.artifacts/.secrets/itest-XXXXXXXX")
+
+cleanup() {
+    if [[ -n "${project:-}" ]]; then
+        "${compose[@]}" down --volumes --remove-orphans --rmi local || true
+    fi
+    rm -rf -- "$PSGMC_TEST_SECRETS"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+# A random administrator credential belongs only to this disposable PostgreSQL fixture.
+od -An -N32 -tx1 /dev/urandom | tr -d ' \n' > "$PSGMC_TEST_SECRETS/pg-password"
+chmod 444 "$PSGMC_TEST_SECRETS/pg-password"
+
+for PG_MAJOR in "${versions[@]}"; do
+    export PG_MAJOR
+    project="psgmc-test-$$-$PG_MAJOR"
+    compose=(docker compose -p "$project" -f compose.test.yml)
+    "${compose[@]}" run --rm --build --user "$(id -u):$(id -g)" migrations
+    "${compose[@]}" run --rm --build tests bun test --path-ignore-patterns 'vendor/**' "$@"
+    "${compose[@]}" down --volumes --remove-orphans --rmi local
+    unset project
+done

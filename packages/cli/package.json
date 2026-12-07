@@ -1,0 +1,15 @@
+{
+  "name": "@psgmc/cli",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.mts"
+  },
+  "dependencies": {
+    "@commander-js/extra-typings": "catalog:",
+    "@inquirer/prompts": "^8.8.1",
+    "@psgmc/postgres": "workspace:*",
+    "@psgmc/vault": "workspace:*",
+    "commander": "catalog:"
+  }
+}

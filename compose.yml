@@ -1,0 +1,23 @@
+services:
+  migrations:
+    profiles: [setup]
+    build:
+      context: .
+      target: migrations
+    network_mode: none
+    restart: "no"
+    volumes:
+      - ${PSGMC_ARTIFACTS_DIR:-./.artifacts}:/artifacts
+  cli:
+    build: .
+    stdin_open: true
+    tty: true
+    volumes:
+      - profiles:/data
+    secrets:
+      - psgmc-key
+volumes:
+  profiles:
+secrets:
+  psgmc-key:
+    file: ${PSGMC_KEY_FILE:-${PSGMC_ARTIFACTS_DIR:-./.artifacts}/.secrets/master.key}

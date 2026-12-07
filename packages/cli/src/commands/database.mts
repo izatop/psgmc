@@ -1,0 +1,19 @@
+import {Command} from "@commander-js/extra-typings";
+import {identifier} from "@psgmc/postgres";
+
+import {type Context, withPostgres} from "../io.mjs";
+
+/**
+ * Register database creation commands for the selected instance.
+ * @category cli
+ */
+export function databases(ctx: () => Context) {
+    const group = new Command("database");
+    group.command("add <name>").action((name) =>
+        withPostgres(ctx(), async (sql) => {
+            await sql.unsafe("CREATE DATABASE " + identifier(name));
+        }),
+    );
+
+    return group;
+}

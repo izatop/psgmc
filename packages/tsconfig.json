@@ -1,0 +1,16 @@
+{
+  "files": [],
+  "include": [],
+  "references": [
+    {
+      "path": "./cli"
+    },
+    {"path": "./migrations"},
+    {
+      "path": "./postgres"
+    },
+    {
+      "path": "./vault"
+    }
+  ]
+}
