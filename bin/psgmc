@@ -10,7 +10,7 @@ for profile in dist/network-profile-*.yml; do
     compose+=(-f "$profile")
 done
 
-run=(run --rm)
+run=(run --rm -q)
 if [[ ! -t 0 || ! -t 1 ]]; then
     run+=(-T)
 fi

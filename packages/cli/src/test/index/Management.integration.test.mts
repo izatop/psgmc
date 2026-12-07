@@ -82,7 +82,11 @@ test("manage profiles, database access, users and group membership through CLI a
 
         withPassword(initial, ...profile, "user", "add", user);
         cli(...profile, "role", "add", role);
+        const roleList = () => cli(...profile, "role", "list").roles;
+        expect(roleList()).toContainEqual({name: role, login: false, members: []});
         cli(...profile, "role", "grant", role, user);
+        expect(roleList()).toContainEqual({name: role, login: false, members: [user]});
+        expect(roleList()).toContainEqual({name: user, login: true, members: []});
         expect(cli(...profile, "user", "list").users).toContainEqual({name: user, roles: [role]});
         expect(
             cli(...selected, "user", "list", "--scope", "database").users.map((r: {name: string}) => r.name),
@@ -95,6 +99,26 @@ test("manage profiles, database access, users and group membership through CLI a
         const schemaUsers = () => cli(...selected, "user", "list", "--scope", "schema", "--schema", "accounting").users;
         expect(schemaUsers().map((r: {name: string}) => r.name)).not.toContain(user);
         await sql.unsafe('GRANT USAGE ON SCHEMA accounting TO "report readers"');
+        const details = cli(...selected, "role", "show", role);
+        expect(details.role).toMatchObject({name: role, login: false});
+        expect(details.database).toBe(db);
+        expect(details.memberships).toContainEqual(expect.objectContaining({role, member: user}));
+        expect(cli(...selected, "role", "show", user).memberships).toContainEqual(
+            expect.objectContaining({role, member: user}),
+        );
+        expect(details.grants).toContainEqual({
+            kind: "schema",
+            object: "accounting",
+            privilege: "USAGE",
+            grantable: false,
+        });
+        expect(details.grants).toContainEqual({
+            kind: "database",
+            object: '"test database"',
+            privilege: "CONNECT",
+            grantable: false,
+        });
+        expect(() => cli(...selected, "role", "show", "missing role")).toThrow("Role not found");
         expect(schemaUsers()).toContainEqual({name: user, roles: [role]});
         expect(cli(...selected, "user", "list", "--scope", "schema").schema).toBe("public");
 
@@ -143,6 +167,7 @@ test("manage profiles, database access, users and group membership through CLI a
         }
 
         cli(...profile, "role", "revoke", role, renamed);
+        expect(roleList()).toContainEqual({name: role, login: false, members: []});
         expect(cli(...profile, "user", "list").users).toContainEqual({name: renamed, roles: []});
         cli(...profile, "user", "remove", renamed);
         expect(cli(...profile, "user", "list").users.map((r: {name: string}) => r.name)).not.toContain(renamed);
@@ -155,4 +180,48 @@ test("manage profiles, database access, users and group membership through CLI a
 
     cli("connection", "remove", "cluster");
     expect(cli("connection", "list")).toEqual([]);
+}, 30000);
+
+test("apply database ownership and read-write privileges to existing and future application objects", async () => {
+    const admin = readFileSync("/run/secrets/pg-password", "utf8").trimEnd();
+    const password = randomBytes(24).toString("hex");
+    const profile = ["-p", "preset-admin"];
+    const selected = [...profile, "-d", "inventory"];
+    const options = {adapter: "postgres" as const, hostname: host, database: "inventory", ssl: false as const, max: 1};
+    withPassword(admin, "connection", "add", "preset-admin", "--host", host!, "--user", "postgres", "--tls", "disable");
+    cli(...profile, "database", "add", "inventory");
+    await using setup = new SQL({...options, username: "postgres", password: admin});
+    await setup.unsafe("CREATE TABLE public.existing (id serial PRIMARY KEY)");
+    await setup.unsafe("CREATE ROLE inventory_rw");
+    expect(() => cli(...selected, "role", "apply")).toThrow("Conflicting role");
+    expect(await setup`SELECT FROM pg_roles WHERE rolname='inventory_migrator'`).toHaveLength(0);
+    await setup.unsafe("DROP ROLE inventory_rw");
+
+    const roles = cli(...selected, "role", "apply");
+    expect(roles).toMatchObject({database: "inventory", migrator: "inventory_migrator", readWrite: "inventory_rw"});
+    expect(cli(...selected, "role", "apply")).toEqual(roles);
+    withPassword(password, ...profile, "user", "add", "deployer");
+    withPassword(password, ...profile, "user", "add", "webapp");
+    cli(...profile, "role", "grant", roles.migrator, "deployer");
+    cli(...profile, "role", "grant", roles.readWrite, "webapp");
+
+    await using migration = new SQL({...options, username: "deployer", password});
+    await migration.unsafe("SET ROLE inventory_migrator");
+    await migration.unsafe("CREATE SCHEMA app");
+    await migration.unsafe("CREATE TABLE app.products (id serial PRIMARY KEY)");
+    await migration.unsafe("ALTER TABLE app.products ADD COLUMN label text");
+
+    await using app = new SQL({...options, username: "webapp", password});
+    expect(await app`INSERT INTO public.existing DEFAULT VALUES RETURNING id`).toHaveLength(1);
+    expect(await app`INSERT INTO app.products (label) VALUES ('one') RETURNING id`).toHaveLength(1);
+    expect(await app`UPDATE app.products SET label='two' RETURNING label`).toHaveLength(1);
+    expect((await app`SELECT label FROM app.products`)[0].label).toBe("two");
+    expect(await app`DELETE FROM app.products RETURNING id`).toHaveLength(1);
+    await expect(app.unsafe("ALTER TABLE app.products ADD COLUMN denied int")).rejects.toThrow();
+    await expect(app.unsafe("CREATE TABLE app.denied (id int)")).rejects.toThrow();
+    await expect(app.unsafe("SET ROLE inventory_migrator")).rejects.toThrow();
+
+    expect(
+        (await setup`SELECT has_database_privilege('inventory_migrator','postgres','CREATE') AS rights`)[0].rights,
+    ).toBeFalse();
 }, 30000);

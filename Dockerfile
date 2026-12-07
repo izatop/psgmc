@@ -22,6 +22,7 @@ CMD ["init-secrets"]
 
 FROM runtime AS cli
 COPY --from=build /app/psgmc /usr/local/bin/psgmc
+RUN ln -s /usr/local/bin/psgmc /usr/local/bin/cli
 USER 1000:1000
 ENTRYPOINT ["/usr/local/bin/psgmc"]
 CMD ["interactive"]

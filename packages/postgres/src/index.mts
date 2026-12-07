@@ -1,6 +1,8 @@
 import type {Profile} from "@psgmc/vault";
 import {SQL} from "bun";
 
+export {applyApplicationRoles} from "./applicationRoles.mjs";
+
 /**
  * Quote a PostgreSQL identifier after checking its byte length.
  * @category postgres
@@ -32,6 +34,76 @@ export function connect(settings: Profile, database?: string) {
 function passwordLiteral(value: string) {
     if (!value || value.includes("\0")) throw new Error("A nonempty password without NUL is required");
     return "E'" + value.replaceAll("\\", "\\\\").replaceAll("'", "''") + "'";
+}
+
+/**
+ * List instance roles with their login attribute and direct members.
+ * @category postgres
+ */
+export async function listRoles(sql: SQL) {
+    const roles = await sql`
+        SELECT r.rolname AS name, r.rolcanlogin AS login, ARRAY(
+            SELECT DISTINCT member.rolname
+            FROM pg_auth_members m
+            JOIN pg_roles member ON member.oid = m.member
+            WHERE m.roleid = r.oid
+            ORDER BY member.rolname
+        ) AS members
+        FROM pg_roles r
+        ORDER BY r.rolname
+    `;
+
+    return {roles};
+}
+
+/**
+ * Describe a role's attributes, direct memberships and recorded object grants in the selected database.
+ * @category postgres
+ */
+export async function showRole(sql: SQL, name: string) {
+    const [role] = await sql`
+        SELECT rolname AS name, rolcanlogin AS login, rolsuper AS superuser, rolinherit AS inherit,
+               rolcreatedb AS create_database, rolcreaterole AS create_role, rolreplication AS replication,
+               rolbypassrls AS bypass_rls, rolconnlimit AS connection_limit
+        FROM pg_roles WHERE rolname = ${name}
+    `;
+
+    if (!role) throw new Error("Role not found: " + name);
+
+    const memberships = await sql`
+        SELECT parent.rolname AS role, child.rolname AS member, m.admin_option, m.inherit_option, m.set_option
+        FROM pg_auth_members m
+        JOIN pg_roles parent ON parent.oid = m.roleid
+        JOIN pg_roles child ON child.oid = m.member
+        WHERE parent.rolname = ${name} OR child.rolname = ${name}
+        ORDER BY parent.rolname, child.rolname, m.grantor
+    `;
+
+    const grants = await sql`
+        WITH objects(kind, object, acl) AS (
+            SELECT 'database', quote_ident(datname), datacl FROM pg_database WHERE datname = current_database()
+            UNION ALL
+            SELECT 'schema', quote_ident(nspname), nspacl FROM pg_namespace
+            UNION ALL
+            SELECT CASE WHEN c.relkind = 'S' THEN 'sequence' ELSE 'table' END,
+                   format('%I.%I', n.nspname, c.relname), c.relacl
+            FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+            UNION ALL
+            SELECT 'column', format('%I.%I.%I', n.nspname, c.relname, a.attname), a.attacl
+            FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid
+            JOIN pg_namespace n ON n.oid = c.relnamespace WHERE a.attacl IS NOT NULL AND NOT a.attisdropped
+            UNION ALL
+            SELECT 'routine', format('%I.%I(%s)', n.nspname, p.proname, pg_get_function_identity_arguments(p.oid)), p.proacl
+            FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+        )
+        SELECT kind, object, g.privilege_type AS privilege, g.is_grantable AS grantable
+        FROM objects CROSS JOIN LATERAL aclexplode(acl) g
+        WHERE g.grantee = (SELECT oid FROM pg_roles WHERE rolname = ${name})
+        ORDER BY kind, object, privilege
+    `;
+
+    const [context] = await sql`SELECT current_database() AS database`;
+    return {role, database: context.database, memberships, grants};
 }
 
 /**

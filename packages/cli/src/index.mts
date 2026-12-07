@@ -19,6 +19,25 @@ export async function main(argv: string[]) {
     const groups = [connections(), databases(ctx), users(ctx), roles(ctx)];
     for (const group of groups) root.addCommand(group);
 
+    root.command("nodemon")
+        .description("Keep a detached container running for docker exec sessions")
+        .action(async () => {
+            await new Promise<void>((resolve) => {
+                // Hold the event loop open even when the container has no terminal.
+                const keepAlive = setInterval(() => {}, 86_400_000);
+                const stop = () => {
+                    clearInterval(keepAlive);
+                    process.off("SIGTERM", stop);
+                    process.off("SIGINT", stop);
+                    resolve();
+                };
+
+                process.once("SIGTERM", stop);
+                process.once("SIGINT", stop);
+                console.log("Ready for docker exec sessions");
+            });
+        });
+
     root.command("interactive [group] [operation]")
         .alias("shell")
         .description("Choose and run one operation")

@@ -69,6 +69,9 @@ export async function interactiveArgs(
         if (option.long === "--schema" && scope !== "schema") continue;
         let value: string;
         switch (option.long) {
+            case "--preset":
+                value = await choose("Role preset", ["application"]);
+                break;
             case "--scope":
                 scope = await choose("User scope", ["instance", "database", "schema"]);
                 value = scope;
