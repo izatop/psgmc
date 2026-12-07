@@ -1,0 +1,9 @@
+services:
+  cli:
+    networks:
+      default: {}
+      billing: {}
+networks:
+  billing:
+    external: true
+    name: ${BILLING_NETWORK:-billing-data}

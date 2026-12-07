@@ -1,0 +1,14 @@
+services:
+  cli:
+    image: ${PSGMC_IMAGE:-ghcr.io/izatop/psgmc:main}
+    command: ["nodemon"]
+    restart: unless-stopped
+    volumes:
+      - profiles:/data
+    secrets:
+      - psgmc-key
+volumes:
+  profiles: {}
+secrets:
+  psgmc-key:
+    file: ${PSGMC_KEY_FILE:?Set PSGMC_KEY_FILE to the absolute path of the vault key}

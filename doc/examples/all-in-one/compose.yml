@@ -1,0 +1,33 @@
+services:
+  cli:
+    image: ${PSGMC_IMAGE:-ghcr.io/izatop/psgmc:main}
+    command: ["nodemon"]
+    restart: unless-stopped
+    volumes:
+      - profiles:/data
+    secrets:
+      - psgmc-key
+    depends_on:
+      postgres:
+        condition: service_healthy
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_PASSWORD_FILE: /run/secrets/pg-password
+    secrets:
+      - pg-password
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+volumes:
+  profiles: {}
+  pgdata: {}
+secrets:
+  psgmc-key:
+    file: ${PSGMC_KEY_FILE:?Set PSGMC_KEY_FILE to the absolute path of the vault key}
+  pg-password:
+    file: ${PG_PASSWORD_FILE:?Set PG_PASSWORD_FILE to the absolute path of the PostgreSQL password file}

@@ -1,0 +1,23 @@
+version: "3.8"
+services:
+  cli:
+    image: ${PSGMC_IMAGE:?Set PSGMC_IMAGE to the published CLI image}
+    command: ["nodemon"]
+    volumes:
+      - profiles:/data
+    secrets:
+      - source: psgmc-key
+        target: psgmc-key
+        uid: "1000"
+        gid: "1000"
+        mode: 0400
+    deploy:
+      replicas: 1
+      placement:
+        constraints:
+          - node.hostname == ${PSGMC_NODE:?Set PSGMC_NODE to the node holding the profiles volume}
+volumes:
+  profiles: {}
+secrets:
+  psgmc-key:
+    file: ${PSGMC_KEY_FILE:-/etc/psgmc/.secrets/master.key}

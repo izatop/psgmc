@@ -1,0 +1,74 @@
+# Contributions and development rules
+
+## Publish a CLI release
+
+Push a stable version tag such as `v1.2.3` on the commit to release. The [CI workflow](../.github/workflows/ci.yml) builds the Bun bundle, runs its help command, and publishes the checked file as `psgmc` on GitHub Releases after validation and the PostgreSQL 18 and 17 tests pass. The [installation guide](binary.md#install-from-github-releases) links to the latest release asset.
+
+Follow the [engineering and code style rules](../AGENTS.md) when changing the project. The [command reference](commands.md) covers the operations available through the local launcher.
+
+## Local operation with bin/psgmc
+
+Run these commands from the checkout with Git, Bash and Docker Compose available. PostgreSQL must be reachable **from the CLI container**.
+
+| Step                     | Command                                        | When to use it                                                                                                                      |
+| ------------------------ | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Fetch TypeSec            | `git submodule update --init --recursive`      | After cloning or updating the checkout.                                                                                             |
+| Initialize the vault key | `docker compose run --rm --build migrations`   | Before the first CLI run. The one-shot `init-secrets` migration creates the missing key and preserves an existing one.              |
+| Build the CLI image      | `docker compose build cli`                     | On first use and after changing or updating the source.                                                                             |
+| Save a connection        | `bin/psgmc connection add`                     | Follow the prompts for profile name, host, login, connection options and password.                                                  |
+| Open the menu            | `bin/psgmc`                                    | Choose a group and operation with the arrow keys and Enter. Each invocation performs one operation. Ctrl+C cancels a prompt.        |
+| Run a command directly   | `bin/psgmc -p production -d billing role list` | Select a saved connection and optional database override. Management commands print JSON and return a nonzero exit code on failure. |
+| Inspect usage            | `bin/psgmc user change --help`                 | Append `--help` to any group or command.                                                                                            |
+
+The launcher starts a disposable container with `docker compose run --rm`, forwards arguments and disables TTY allocation for pipes. The named volume `profiles` outlives each invocation. The wrapper loads `compose.yml` first and then `dist/network-profile-*.yml` in filename order. Use names such as `network-profile-10-dev.yml` and `network-profile-20-extra.yml` to control precedence.
+
+For the PostgreSQL service in `~/dev/local-dev`, create `dist/network-profile-local.yml` in the checkout. This attaches the CLI to the existing Docker network `dev`. With that stack running, enter host `postgres` and port `5432`. Choose `disable` for TLS if that local server has TLS disabled. The default for a new profile is `verify-full`.
+
+```yaml
+services:
+    cli:
+        networks: [default, local-dev]
+networks:
+    local-dev:
+        external: true
+        name: dev
+```
+
+## Operating a persistent container
+
+The CLI image installs `cli` and `psgmc` in `/usr/local/bin`. Its default command opens the interactive menu. Use `nodemon` as the image command to keep a container available for repeated exec sessions. It runs without a terminal and exits cleanly on SIGTERM or SIGINT.
+
+| Task                        | Command                                                               | Behavior                                                                                                                                                                                                      |
+| --------------------------- | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Start a named console       | `docker compose run --rm --build -d --name psgmc-console cli nodemon` | Uses the Compose vault volume and key. For local-dev networking, insert `-f compose.yml -f dist/network-profile-local.yml` immediately after `docker compose`. Raw Compose commands need their own overrides. |
+| Open the menu from the host | `docker exec -it psgmc-console cli`                                   | Allocates a terminal for selections and hidden password entry.                                                                                                                                                |
+| Run a scripted command      | `docker exec psgmc-console cli -p production -d billing role list`    | Writes JSON to stdout; the container stays up after the command.                                                                                                                                              |
+| Work inside the container   | `docker exec -it psgmc-console sh`                                    | At the shell prompt, run `cli` or, for example, `cli connection list`.                                                                                                                                        |
+| Stop the console            | `docker stop psgmc-console`                                           | Stops the resident process. The named vault volume persists.                                                                                                                                                  |
+| Update the console          | `docker stop psgmc-console`, then repeat the start command            | The replacement container uses the rebuilt image.                                                                                                                                                             |
+
+### Local credentials and automation
+
+The migrations container writes the vault key to `.artifacts/.secrets/master.key`. Set `PSGMC_ARTIFACTS_DIR` to change the artifacts directory or `PSGMC_KEY_FILE` to mount an existing key in the CLI. Keep the original key when reusing the `profiles` volume.
+
+When piping a password, `bin/psgmc` handles TTY detection. For a one-shot raw Compose invocation, use `docker compose run --rm -T cli`.
+
+```sh
+printf '%s' "$DB_PASSWORD" | bin/psgmc connection add production --host db.example.org --user dbadmin --password-stdin
+```
+
+## Development and verification
+
+Bun runs `packages/cli/src/main.mts` directly. Docker compiles the same entrypoint with `bun build --compile`. Workspaces separate Commander commands, PostgreSQL operations, the encrypted vault and key initialization.
+
+| Command                                | Purpose                                                                      |
+| -------------------------------------- | ---------------------------------------------------------------------------- |
+| `bun install --frozen-lockfile`        | Install workspace dependencies.                                              |
+| `bun run typesec:api search pipeline`  | Search the vendored TypeSec API.                                             |
+| `bun run check`                        | Type-check all workspace packages.                                           |
+| `bun test`                             | Run unit tests.                                                              |
+| `bun run test:integration`             | Run integration tests in isolated Docker projects on PostgreSQL 18, then 17. |
+| `bun run test:docker`                  | Run unit and integration tests in Docker.                                    |
+| `PG_MAJOR=18 bun run test:integration` | Run only the PostgreSQL 18 integration suite.                                |
+| `bin/test-in-docker packages/vault`    | Test a selected path inside Docker.                                          |
+| `bun run lint` / `bun fmt --check`     | Check lint rules and formatting.                                             |

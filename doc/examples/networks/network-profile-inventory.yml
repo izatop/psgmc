@@ -1,0 +1,9 @@
+services:
+  cli:
+    networks:
+      default: {}
+      inventory: {}
+networks:
+  inventory:
+    external: true
+    name: ${INVENTORY_NETWORK:-inventory-data}
