@@ -31,8 +31,14 @@ function NewDatabase() {
     );
 }
 
+function templateState(database: DatabaseInfo) {
+    if (database.conflict) return "conflict";
+    return database.migrator ? "application" : "none";
+}
+
 function TemplateDetails({database}: {database: DatabaseInfo}) {
-    const applied = !!database.migrator && !!database.readWrite;
+    const {conflict} = database;
+    const applied = !conflict && !!database.migrator && !!database.readWrite;
     const roles: [string, string][] = [
         [
             database.migrator ?? "{database}_migrator",
@@ -48,8 +54,18 @@ function TemplateDetails({database}: {database: DatabaseInfo}) {
             <Text color={applied ? color.ok : color.warn}>
                 {applied
                     ? "✓ Applied to " + clean(database.name)
-                    : "Not applied to " + clean(database.name) + ". Press a to apply."}
+                    : "Not applied to " +
+                      clean(database.name) +
+                      (conflict && !conflict.rebind ? "." : ". Press a to apply.")}
             </Text>
+            {conflict && (
+                <Text color={color.warn}>
+                    {clean(conflict.message)}.{" "}
+                    {conflict.rebind
+                        ? "This happens when a database is replaced or restored. Applying binds the roles to this database."
+                        : "Rename or change the role before you apply the template."}
+                </Text>
+            )}
             {roles.map(([name, text]) => (
                 <Box key={name} flexDirection="column" marginTop={1}>
                     <Text bold color={color.focus}>
@@ -92,16 +108,20 @@ export function Databases({templates = false}: {templates?: boolean}) {
     const apply = (item: DatabaseInfo) =>
         open(
             <Confirm
-                label="Apply template"
+                label={item.conflict?.rebind ? "Rebind and apply" : "Apply template"}
                 run={async () => {
                     const target = {...context, database: item.name};
-                    const roles = await queryPostgres(target, applyApplicationRoles);
+                    const roles = await queryPostgres(target, (sql) =>
+                        applyApplicationRoles(sql, item.conflict?.rebind),
+                    );
                     close(`Applied application: ${roles.migrator}, ${roles.readWrite}`);
                 }}
                 text={
-                    item.migrator
-                        ? "Repeats the template: missing privileges on existing schemas, tables and sequences are granted again. Existing objects keep their owners."
-                        : `Ownership of ${clean(item.name)} moves from ${clean(item.owner)} to a new migration role. Existing tables keep their owners.\nEverything runs in one transaction.`
+                    item.conflict?.rebind
+                        ? `${clean(item.conflict.message)}.\nThe roles keep their members and become the template roles of ${clean(item.name)}. Their rights in other databases stay.\nEverything runs in one transaction.`
+                        : item.migrator
+                          ? "Repeats the template: missing privileges on existing schemas, tables and sequences are granted again. Existing objects keep their owners."
+                          : `Ownership of ${clean(item.name)} moves from ${clean(item.owner)} to a new migration role. Existing tables keep their owners.\nEverything runs in one transaction.`
                 }
                 title={`Apply application to ${clean(item.name)} on ${clean(context.profile!)}?`}
                 typed={item.name}
@@ -128,7 +148,7 @@ export function Databases({templates = false}: {templates?: boolean}) {
                                 ["Owner", selected.owner],
                                 ["Size", selected.size ?? "no access"],
                                 ["Sessions", String(selected.sessions)],
-                                ["Template", selected.migrator ? "application" : "none"],
+                                ["Template", templateState(selected)],
                                 ["Migration role", selected.migrator],
                                 ["Read-write role", selected.readWrite],
                             ]}
@@ -158,7 +178,7 @@ export function Databases({templates = false}: {templates?: boolean}) {
                                 ? {
                                       title: "Template",
                                       width: 11,
-                                      value: (item) => (item.migrator ? "application" : "none"),
+                                      value: templateState,
                                       dim: true,
                                   }
                                 : {title: "Size", width: 10, value: (item) => item.size ?? "?", right: true},

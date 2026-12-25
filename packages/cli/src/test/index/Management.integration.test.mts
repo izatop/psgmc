@@ -371,3 +371,80 @@ test("operate connections, templates, users and roles in the terminal interface"
     expect(await sql`SELECT FROM pg_roles WHERE rolname='x'`).toHaveLength(0);
     cli("connection", "remove", "ui");
 }, 60000);
+
+test("rebind template roles after a database is replaced under the same name", async () => {
+    const admin = readFileSync("/run/secrets/pg-password", "utf8").trimEnd();
+    const password = randomBytes(24).toString("hex");
+    const options = {adapter: "postgres" as const, hostname: host, ssl: false as const, max: 1};
+    const selected = ["-p", "swap", "-d", "swap_shop"];
+    const state = () => cli("-p", "swap", "database", "list").find((d: {name: string}) => d.name === "swap_shop");
+    await using sql = new SQL({...options, database: "postgres", username: "postgres", password: admin});
+    withPassword(admin, "connection", "add", "swap", "--host", host!, "--user", "postgres", "--tls", "disable");
+    cli("-p", "swap", "database", "add", "swap_shop");
+    cli(...selected, "role", "apply");
+    withPassword(password, ...selected, "user", "add", "swap_app", "--access", "read-write");
+    expect(state()).toMatchObject({migrator: "swap_shop_migrator", readWrite: "swap_shop_rw", conflict: null});
+
+    await sql.unsafe("ALTER DATABASE swap_shop RENAME TO swap_shop_before");
+    await sql.unsafe("ALTER DATABASE swap_shop_before ALLOW_CONNECTIONS false");
+    await sql.unsafe("CREATE DATABASE swap_shop OWNER swap_shop_migrator");
+    expect(state()).toMatchObject({
+        owner: "swap_shop_migrator",
+        migrator: null,
+        conflict: {rebind: true, message: expect.stringContaining("is bound to database swap_shop_before")},
+    });
+    expect(() => cli(...selected, "role", "apply")).toThrow(/bound to database swap_shop_before.*--rebind/);
+    expect(state().migrator).toBeNull();
+
+    cli(...selected, "role", "apply", "--rebind");
+    expect(state()).toMatchObject({migrator: "swap_shop_migrator", readWrite: "swap_shop_rw", conflict: null});
+    expect(cli(...selected, "role", "apply")).toMatchObject({database: "swap_shop"});
+    {
+        await using owner = new SQL({...options, database: "swap_shop", username: "postgres", password: admin});
+        await owner.unsafe("SET ROLE swap_shop_migrator");
+        await owner.unsafe("CREATE TABLE public.orders (id serial PRIMARY KEY)");
+        await using app = new SQL({...options, database: "swap_shop", username: "swap_app", password});
+        expect(await app`INSERT INTO public.orders DEFAULT VALUES RETURNING id`).toHaveLength(1);
+    }
+
+    const replace = async () => {
+        await sql.unsafe("DROP DATABASE swap_shop WITH (FORCE)");
+        await sql.unsafe("CREATE DATABASE swap_shop OWNER swap_shop_migrator");
+    };
+    await replace();
+    const guided = await drive(
+        ["-p", "swap", "-d", "swap_shop", "interactive", "role", "apply"],
+        [
+            ["Role preset", "\r"],
+            ["Take over template roles", "y\r"],
+        ],
+    );
+    expect(guided).toMatchObject({exitCode: 0, waitingFor: undefined});
+    expect(state()).toMatchObject({migrator: "swap_shop_migrator", conflict: null});
+
+    await replace();
+    const rebound = await drive(
+        ["-p", "swap", "-d", "swap_shop", "interactive", "template"],
+        [
+            ["bound to a removed database", "a"],
+            ["Rebind and apply", "swap_shop"],
+            ["swap_shop", "\x13"],
+            ["Applied application: swap_shop_migrator", "q"],
+        ],
+    );
+    expect(rebound).toMatchObject({exitCode: 0, waitingFor: undefined});
+    expect(rebound.output).toContain("conflict");
+    expect(state()).toMatchObject({migrator: "swap_shop_migrator", conflict: null});
+
+    for (const [change, restore, reason] of [
+        ["ALTER ROLE swap_shop_rw LOGIN", "ALTER ROLE swap_shop_rw NOLOGIN", "can log in"],
+        ["COMMENT ON ROLE swap_shop_rw IS 'manual'", "COMMENT ON ROLE swap_shop_rw IS NULL", "not created by"],
+    ] as const) {
+        await sql.unsafe(change);
+        expect(state().conflict).toMatchObject({rebind: false, message: expect.stringContaining(reason)});
+        expect(() => cli(...selected, "role", "apply", "--rebind")).toThrow("Conflicting role: swap_shop_rw");
+        await sql.unsafe(restore);
+    }
+
+    cli("connection", "remove", "swap");
+}, 30000);

@@ -4,38 +4,82 @@ import type {SQL} from "bun";
 
 import {identifier} from "./index.mjs";
 
+type Conflict = {message: string; rebind: boolean};
+
+function applicationRoleNames(database: string) {
+    const prefix =
+        !database.startsWith("pg_") && Buffer.byteLength(database + "_migrator") <= 63
+            ? database
+            : "db_" + createHash("sha256").update(database).digest("hex").slice(0, 32);
+    return [
+        ["migrator", prefix + "_migrator"],
+        ["rw", prefix + "_rw"],
+    ] as const;
+}
+
 /**
- * Apply the database-local application access preset and return the group roles to grant to logins.
+ * Explain which existing roles keep the application preset from being applied to each database.
+ * Roles that the preset created for another or a removed database can be rebound.
  * @category postgres
  */
-export async function applyApplicationRoles(sql: SQL) {
+export async function findApplicationConflicts(sql: SQL): Promise<Map<string, Conflict>> {
+    const databases: {oid: number; name: string}[] = await sql`SELECT oid, datname AS name FROM pg_database`;
+    const roles: {name: string; marker: string | null; elevated: boolean}[] = await sql`
+        SELECT rolname AS name, shobj_description(oid, 'pg_authid') AS marker,
+               rolcanlogin OR rolsuper OR rolcreaterole OR rolcreatedb OR rolreplication OR rolbypassrls AS elevated
+        FROM pg_roles`;
+    const conflicts = new Map<string, Conflict>();
+
+    for (const database of databases) {
+        const messages: string[] = [];
+        let rebind = true;
+        for (const [kind, name] of applicationRoleNames(database.name)) {
+            const role = roles.find((r) => r.name === name);
+            if (!role) continue;
+            const [, oid, bound] = role.marker?.match(/^psgmc:application:(\d+):(migrator|rw)$/) ?? [];
+            if (role.elevated) {
+                messages.push(`${name} can log in or has administrative attributes`);
+                rebind = false;
+            } else if (bound !== kind) {
+                messages.push(`${name} was not created by the application template`);
+                rebind = false;
+            } else if (oid !== String(database.oid)) {
+                const source = databases.find((d) => String(d.oid) === oid);
+                messages.push(`${name} is bound to ${source ? "database " + source.name : "a removed database"}`);
+            }
+        }
+        if (messages.length) conflicts.set(database.name, {message: messages.join("; "), rebind});
+    }
+
+    return conflicts;
+}
+
+/**
+ * Apply the database-local application access preset and return the group roles to grant to logins.
+ * With `rebind`, take over preset roles that are bound to another or a removed database.
+ * @category postgres
+ */
+export async function applyApplicationRoles(sql: SQL, rebind = false) {
     return sql.begin(async (tx) => {
         await tx.unsafe("SET LOCAL search_path = pg_catalog");
         await tx`SELECT pg_advisory_xact_lock(1347635021, hashtext(current_database()))`;
         const [db] = await tx`SELECT oid, datname FROM pg_database WHERE datname = current_database()`;
         const database: string = db.datname;
-        const prefix =
-            !database.startsWith("pg_") && Buffer.byteLength(database + "_migrator") <= 63
-                ? database
-                : "db_" + createHash("sha256").update(database).digest("hex").slice(0, 32);
-        const migrator = prefix + "_migrator";
-        const readWrite = prefix + "_rw";
+        const conflict = (await findApplicationConflicts(tx)).get(database);
+        if (conflict && !(rebind && conflict.rebind))
+            throw new Error(
+                "Conflicting role: " +
+                    conflict.message +
+                    (conflict.rebind ? `. Use role apply --rebind to bind the template roles to ${database}` : ""),
+            );
 
-        for (const [kind, name] of [
-            ["migrator", migrator],
-            ["rw", readWrite],
-        ] as const) {
+        const names = applicationRoleNames(database);
+        const [[, migrator], [, readWrite]] = names;
+        for (const [kind, name] of names) {
             const marker = "psgmc:application:" + db.oid + ":" + kind;
-            const [existing] = await tx`SELECT shobj_description(oid,'pg_authid') AS marker,
-                rolcanlogin OR rolsuper OR rolcreaterole OR rolcreatedb OR rolreplication OR rolbypassrls AS elevated
-                FROM pg_roles WHERE rolname = ${name}`;
-            if (existing) {
-                if (existing.marker !== marker || existing.elevated) throw new Error("Conflicting role: " + name);
-                continue;
-            }
-
-            await tx.unsafe("CREATE ROLE " + identifier(name) + " NOLOGIN");
-            await tx.unsafe("COMMENT ON ROLE " + identifier(name) + " IS '" + marker + "'");
+            const [existing] = await tx`SELECT FROM pg_roles WHERE rolname = ${name}`;
+            if (!existing) await tx.unsafe("CREATE ROLE " + identifier(name) + " NOLOGIN");
+            if (!existing || conflict) await tx.unsafe("COMMENT ON ROLE " + identifier(name) + " IS '" + marker + "'");
         }
 
         const owner = identifier(migrator);

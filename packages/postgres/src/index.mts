@@ -1,6 +1,8 @@
 import type {Profile} from "@psgmc/vault";
 import {SQL} from "bun";
 
+import {findApplicationConflicts} from "./applicationRoles.mjs";
+
 export {applyApplicationRoles} from "./applicationRoles.mjs";
 
 /**
@@ -134,7 +136,7 @@ export async function listUsers(sql: SQL, scope: string, schemaName?: string) {
  * @category postgres
  */
 export async function listDatabases(sql: SQL): Promise<DatabaseInfo[]> {
-    return sql`
+    const databases: Omit<DatabaseInfo, "conflict">[] = await sql`
         SELECT d.datname AS name, pg_get_userbyid(d.datdba) AS owner,
                CASE WHEN has_database_privilege(d.oid, 'CONNECT')
                     THEN pg_size_pretty(pg_database_size(d.oid)) END AS size,
@@ -146,6 +148,8 @@ export async function listDatabases(sql: SQL): Promise<DatabaseInfo[]> {
         FROM pg_database d WHERE d.datallowconn AND NOT d.datistemplate
         ORDER BY d.datname
     `;
+    const conflicts = await findApplicationConflicts(sql);
+    return databases.map((database) => ({...database, conflict: conflicts.get(database.name) ?? null}));
 }
 
 /**
@@ -159,6 +163,8 @@ export type DatabaseInfo = {
     sessions: number;
     migrator: string | null;
     readWrite: string | null;
+    /** Existing roles that block the application template, and whether `rebind` resolves that. */
+    conflict: {message: string; rebind: boolean} | null;
 };
 
 /**

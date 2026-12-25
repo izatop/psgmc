@@ -22,9 +22,10 @@ export function roles(ctx: () => Context) {
         .command("apply")
         .description("Make a migration role the database owner and provision a read-write role")
         .option("--preset <name>", "Role preset", "application")
-        .action(async ({preset}) => {
+        .option("--rebind", "Take over template roles bound to another or a removed database")
+        .action(async ({preset, rebind}) => {
             if (preset !== "application") throw new Error("Unknown role preset: " + preset);
-            await withPostgres(ctx(), applyApplicationRoles);
+            await withPostgres(ctx(), (sql) => applyApplicationRoles(sql, rebind));
         });
     group.command("remove <name>").action((name) => withPostgres(ctx(), (sql) => dropPrincipal(sql, name, false)));
     for (const verb of ["grant", "revoke"]) {

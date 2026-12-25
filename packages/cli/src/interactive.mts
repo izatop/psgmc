@@ -68,6 +68,10 @@ export async function interactiveArgs(groups: Command[], groupName: string, oper
                 break;
             case "--password-stdin":
                 continue;
+            case "--rebind":
+                if (await confirm({message: option.description + "?", default: false}, {output: process.stderr}))
+                    args.push("--rebind");
+                continue;
             case "--password":
                 if (
                     await confirm(
