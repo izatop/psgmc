@@ -69,16 +69,16 @@ printf '%s' "$DB_PASSWORD" | bin/psgmc connection add production --host db.examp
 
 ## Development and verification
 
-Bun runs `packages/cli/src/main.mts` directly. Docker compiles the same entrypoint with `bun build --compile`. Workspaces separate the Commander commands and Ink interface, PostgreSQL operations, the encrypted vault and key initialization.
+Use the Bun version from `packageManager` in `package.json`. Bun runs the source directly with `NODE_ENV=development bun packages/cli/src/main.mts`. `NODE_ENV` is required. The compiled executables always use `production`. Docker compiles the same entrypoint to machine code with `bun build --compile --aot`, an experimental Bun mode that cannot cross-compile. `bin/build-binary` omits `--aot`, so it can build the release executables for both architectures on any machine. Workspaces separate the Commander commands and Ink interface, PostgreSQL operations, the encrypted vault and key initialization. Ink imports `react-devtools-core` statically, so `bun build` needs this development dependency even though the application does not use it.
 
-| Command                                | Purpose                                                                      |
-| -------------------------------------- | ---------------------------------------------------------------------------- |
-| `bun install --frozen-lockfile`        | Install workspace dependencies.                                              |
-| `bun run typesec:api search pipeline`  | Search the vendored TypeSec API.                                             |
-| `bun run check`                        | Type-check all workspace packages.                                           |
-| `bun test`                             | Run unit tests.                                                              |
-| `bun run test:integration`             | Run integration tests in isolated Docker projects on PostgreSQL 18, then 17. |
-| `bun run test:docker`                  | Run unit and integration tests in Docker.                                    |
-| `PG_MAJOR=18 bun run test:integration` | Run only the PostgreSQL 18 integration suite.                                |
-| `bin/test-in-docker packages/vault`    | Test a selected path inside Docker.                                          |
-| `bun run lint` / `bun fmt --check`     | Check lint rules and formatting.                                             |
+| Command                                             | Purpose                                                                      |
+| --------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `bun install --frozen-lockfile`                     | Install workspace dependencies.                                              |
+| `bun run typesec:api search pipeline`               | Search the vendored TypeSec API.                                             |
+| `bun run check`                                     | Type-check all workspace packages.                                           |
+| `bun test`                                          | Run unit tests.                                                              |
+| `bin/test-in-docker .integration.test.`             | Run integration tests in isolated Docker projects on PostgreSQL 18, then 17. |
+| `bun run test:docker`                               | Run unit and integration tests in Docker.                                    |
+| `PG_MAJOR=18 bin/test-in-docker .integration.test.` | Run only the PostgreSQL 18 integration suite.                                |
+| `bin/test-in-docker packages/vault`                 | Test a selected path inside Docker.                                          |
+| `bun run lint` / `bun fmt --check`                  | Check lint rules and formatting.                                             |

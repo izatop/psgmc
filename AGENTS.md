@@ -24,7 +24,7 @@ This Bun monorepo follows the engineering and style conventions of its vendored 
 - Keep package boundaries explicit with workspace dependencies, package exports and project references in `packages/tsconfig.json`. Public signature types must be importable. Give indexed functions, classes, methods and types a one-sentence JSDoc and an `@category`. Preserve published API contracts through changes.
 - Validate external input with Zod at the boundary. Use TypeSec pipelines for typed processing stages. Import utilities through their documented subpaths. Use `@typesec/the/assert` when a TypeSec assertion is needed.
 - Make owned resources disposable and scope their lifetimes with `using` or `await using`. Prefix a binding used only for disposal with an underscore. Keep private class state in `#fields`. Never print profile credentials or encryption keys.
-- For code integrating with the TypeSec runtime, resolve services through its async context. Use runtime mode predicates according to the specific environment. Keep HMR development-only. The production Docker image runs the standalone CLI built with `bun build --compile`.
+- Start each entry point through `main` from `@typesec/runtime`. Reach the shared controller through `runtime()` and the active task through `use()`. Stop long work on `runtime().signal`. Keep runtime log messages out of stdout, which carries the JSON results. Read the mode with `getNodeEnv()`. Keep HMR development-only. The production Docker image runs the standalone CLI built with `bun build --compile --aot`.
 - Keep code, documentation, test names and identifiers in English. Conversation and local working notes can use the user's language.
 
 ## Code layout
@@ -38,10 +38,10 @@ This Bun monorepo follows the engineering and style conventions of its vendored 
 
 ## Verification
 
-- Put tests under `test/<ModuleName>/<CaseName>.unit.test.mts` or `.integration.test.mts` relative to the source directory. Import the tested module through its `.mjs` specifier. Separate arrange, act and assert blocks.
+- Put the primary unit tests of a module beside its source: `io.test.mts` tests `io.mts`. Put integration tests in `test/<ModuleName>/<CaseName>.integration.test.mts` and additional unit suites in `test/<ModuleName>/<CaseName>.unit.test.mts`, relative to the source directory. Import the tested module through its `.mjs` specifier. Separate arrange, act and assert blocks.
 - Cover observable behavior, guard success and failure, cleanup and effects on existing callers. Type-test generic inference and narrowing where relevant. Use `isXEqualToY` and `isXExtendsOfY` from `@typesec/the/test` for those assertions.
 - Unit tests run without services. Real PostgreSQL cases are integration tests. Keep tests sequential by default. Isolate fixtures, sockets, files and database state when using concurrency.
-- Use `bun run check:tsc:watch` for incremental feedback. Before reporting completion, run `bun run check`, `bun test`, `bun run test:integration`, `bun run lint` and `bun fmt --check`. Re-run affected checks after formatting or editing. Verify the relevant command through its actual entrypoint.
+- Use `bun run check:tsc:watch` for incremental feedback. Before reporting completion, run `bun run check`, `bun test`, `bin/test-in-docker .integration.test.`, `bun run lint` and `bun fmt --check`. Re-run affected checks after formatting or editing. Verify the relevant command through its actual entrypoint.
 
 <!-- typesec:start -->
 

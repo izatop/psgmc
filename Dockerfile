@@ -1,4 +1,4 @@
-FROM oven/bun:1.4.5-alpine AS dependencies
+FROM oven/bun:1.5.0-alpine AS dependencies
 WORKDIR /app
 RUN mkdir /data && chown bun:bun /app /data && chmod 700 /data
 COPY --chown=bun:bun . .
@@ -6,10 +6,10 @@ USER bun
 RUN bun install --frozen-lockfile
 
 FROM dependencies AS build
-RUN bun build --compile --production --define process.env.DEV=false packages/cli/src/main.mts --outfile /app/psgmc
+RUN bun build --compile --aot --production packages/cli/src/main.mts --outfile /app/psgmc
 
 FROM dependencies AS migrations-build
-RUN bun build --compile packages/migrations/src/main.mts --outfile /app/psgmc-migrations
+RUN bun build --compile --aot --production packages/migrations/src/main.mts --outfile /app/psgmc-migrations
 
 FROM alpine:3.23 AS runtime
 RUN apk add --no-cache ca-certificates libstdc++ libgcc \
