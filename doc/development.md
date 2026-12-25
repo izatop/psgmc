@@ -12,6 +12,8 @@ Run `bin/release` from the repository root. A new release requires a clean `main
 
 Bun updates the root package version, commits it, and creates a stable tag. The script pushes `main`, the tag, and the `release` branch atomically. A new tag triggers the [CI workflow](../.github/workflows/ci.yml), which publishes the tested executables and checksums to GitHub Releases and the [versioned container image](images.md) to GHCR. Selecting an already published tag moves the branch pointer only. To retry a failed publication for that tag, rerun the failed workflow in Actions. The [installation guide](binary.md) links to the latest release asset.
 
+The release notes list the commits since the previous tag, grouped by their Conventional Commits type: `feat`, `fix`, `docs` and everything else. Mark an incompatible change with `!`, as in `feat!: rename the command`, to list it first. The release description becomes the opening line. Preview the notes for an existing tag with `bin/release-notes v0.3.0`.
+
 Follow the [engineering and code style rules](../AGENTS.md) when changing the project. The [command reference](commands.md) covers the operations available through the local launcher.
 
 ## Local operation with bin/psgmc

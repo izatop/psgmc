@@ -55,6 +55,7 @@ jobs:
           bash -n bin/psgmc
           bash -n bin/test-in-docker
           bash -n bin/build-binary
+          bash -n bin/release-notes
           docker compose --profile setup config --quiet
           docker compose -f compose.test.yml config --quiet
           docker stack config -c compose.stack.yml > /dev/null
@@ -163,6 +164,10 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           pattern: psgmc-cli*
@@ -172,10 +177,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          bin/release-notes "$GITHUB_REF_NAME" > "$RUNNER_TEMP/notes.md"
           cd "$RUNNER_TEMP/release"
           sha256sum psgmc psgmc-linux-x64.tar.gz psgmc-linux-arm64.tar.gz > SHA256SUMS
           gh release create "$GITHUB_REF_NAME" psgmc psgmc-linux-x64.tar.gz psgmc-linux-arm64.tar.gz SHA256SUMS \
-            --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
+            --repo "$GITHUB_REPOSITORY" --verify-tag --notes-file "$RUNNER_TEMP/notes.md"
 
   publish:
     if: github.event_name == 'push' && github.ref_type == 'tag'

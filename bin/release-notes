@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Print GitHub release notes for a tag from the Conventional Commits since the previous tag.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+tag=${1:?usage: bin/release-notes vX.Y.Z}
+repository=${GITHUB_REPOSITORY:-izatop/psgmc}
+previous=$(git describe --tags --abbrev=0 --match 'v[0-9]*' "$tag^" 2>/dev/null || true)
+commits=$(git log --no-merges --reverse --format='%h %s' ${previous:+"$previous.."}"$tag")
+
+# bin/release writes "release: X.Y.Z — description" as the subject of the tagged commit.
+summary=$(git log -1 --format=%s "$tag")
+[[ $summary != "release: "*" — "* ]] || printf '%s\n\n' "${summary#* — }"
+
+section() {
+    local title=$1 pattern=$2 hash subject lines=""
+    while read -r hash subject; do
+        [[ -n $hash && ! $subject =~ ^release: && $subject =~ $pattern ]] || continue
+        # Drop the type, keep an optional scope and start with a capital letter.
+        subject=$(sed -E 's/^[a-z]+(\(([^)]*)\))?!?: */\2: /; s/^: //' <<<"$subject")
+        lines+="- $(tr '[:lower:]' '[:upper:]' <<<"${subject:0:1}")${subject:1} ($hash)"$'\n'
+    done <<<"$commits"
+    [[ -z $lines ]] || printf '## %s\n\n%s\n' "$title" "$lines"
+}
+
+section "Breaking changes" '^[a-z]+(\([^)]*\))?!:'
+section "New features" '^feat(\([^)]*\))?:'
+section "Bug fixes" '^fix(\([^)]*\))?:'
+section "Documentation" '^docs(\([^)]*\))?:'
+# Whatever the sections above did not list.
+commits=$(grep -vE '^[0-9a-f]+ ((feat|fix|docs)(\([^)]*\))?:|[a-z]+(\([^)]*\))?!:)' <<<"$commits" || true)
+section "Other changes" '.'
+
+if [[ -n $previous ]]; then
+    echo "**Full Changelog**: https://github.com/$repository/compare/$previous...$tag"
+else
+    echo "**Full Changelog**: https://github.com/$repository/commits/$tag"
+fi
