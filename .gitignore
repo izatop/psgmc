@@ -10,7 +10,8 @@
 
 dist/
 node_modules/
-*.tsbuildinfo
+tsconfig.tsbuildinfo
+tsconfig.*.tsbuildinfo
 
 # Agents internal documentation
 /.agents/doc/

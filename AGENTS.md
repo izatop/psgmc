@@ -42,3 +42,12 @@ This Bun monorepo follows the engineering and style conventions of its vendored 
 - Cover observable behavior, guard success and failure, cleanup and effects on existing callers. Type-test generic inference and narrowing where relevant. Use `isXEqualToY` and `isXExtendsOfY` from `@typesec/the/test` for those assertions.
 - Unit tests run without services. Real PostgreSQL cases are integration tests. Keep tests sequential by default. Isolate fixtures, sockets, files and database state when using concurrency.
 - Use `bun run check:tsc:watch` for incremental feedback. Before reporting completion, run `bun run check`, `bun test`, `bun run test:integration`, `bun run lint` and `bun fmt --check`. Re-run affected checks after formatting or editing. Verify the relevant command through its actual entrypoint.
+
+<!-- typesec:start -->
+
+## TypeSec development standard
+
+Read and follow the [TypeSec rules](vendor/typesec/.agents/rules.md) before making changes.
+TypeSec rules take precedence over conflicting project conventions. Report conflicts and use the relevant TypeSec skills.
+
+<!-- typesec:end -->

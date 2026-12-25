@@ -3,6 +3,7 @@
     "oxc.oxc-vscode",
     "jkillian.custom-local-formatters",
     "oven.bun-vscode",
+    "tamasfe.even-better-toml",
     "typescriptteam.native-preview"
   ]
 }

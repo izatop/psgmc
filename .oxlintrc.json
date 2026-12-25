@@ -1,8 +1,10 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "plugins": ["unicorn", "typescript", "oxc"],
+  "jsPlugins": ["@typesec/bootstrap/oxlint"],
   "categories": {},
   "rules": {
+    "typesec/for-braces": "error",
     "for-direction": "error",
     "no-async-promise-executor": "error",
     "no-caller": "error",

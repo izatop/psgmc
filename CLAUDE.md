@@ -117,3 +117,13 @@ bun --hot ./index.ts
 ```
 
 For more information, read the Bun API docs in `node_modules/bun-types/docs/**.mdx`.
+
+<!-- typesec:start -->
+
+## TypeSec development standard
+
+@vendor/typesec/.agents/rules.md
+
+TypeSec rules take precedence over conflicting project conventions. Report conflicts and use the relevant TypeSec skills.
+
+<!-- typesec:end -->

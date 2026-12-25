@@ -3,7 +3,7 @@ linker = "isolated"
 globalStore = true
 
 minimumReleaseAge = 259200
-minimumReleaseAgeExcludes = ["@types/bun@1.4.5", "bun-types@1.4.5", "undici-types@8.13.1"]
+minimumReleaseAgeExcludes = ["undici-types@8.13.1"]
 
 [fmt]
 flavor = "oxfmt"
