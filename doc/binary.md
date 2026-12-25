@@ -2,29 +2,29 @@
 
 ## Install from GitHub Releases
 
-With Bun on your `PATH`, you can run psgmc as a console utility. Each stable release includes a file named `psgmc` with the application and its JavaScript dependencies. Its shebang selects the installed Bun runtime. CI tests this bundle with Bun 1.4.5.
+With Bun on your `PATH`, you can run psgmui as a console utility. Each release from 0.3.0 includes a file named `psgmui` with the application and its JavaScript dependencies. Its shebang selects the installed Bun runtime. CI tests this bundle with Bun 1.4.5.
 
 ```sh
 bun --version
-curl -fL https://github.com/izatop/psgmc/releases/latest/download/psgmc -o ./psgmc &&
-    sudo install -m 0755 ./psgmc /usr/local/bin/psgmc
-psgmc --help
+curl -fL https://github.com/izatop/psgmc/releases/latest/download/psgmui -o ./psgmui &&
+    sudo install -m 0755 ./psgmui /usr/local/bin/psgmui
+psgmui --help
 ```
 
-Then [open a vault](#open-a-vault-on-the-server) and run `psgmc connection add`. Run `psgmc` to use the menu or pass command arguments directly.
+Then [open a vault](#open-a-vault-on-the-server) and run `psgmui connection add`. Run `psgmui` to open the interface or pass command arguments directly.
 
 ## Build a binary with the Bun runtime included
 
 Build on a Linux machine matching the server's architecture and libc. Use the Bun version pinned in the [Dockerfile](../Dockerfile). The compiled executable includes the Bun runtime. Only the build host needs Bun and the TypeSec checkout.
 
-| Step                             | Command                                                                        |
-| -------------------------------- | ------------------------------------------------------------------------------ |
-| Fetch submodules                 | `git submodule update --init --recursive`                                      |
-| Install workspace dependencies   | `bun install --frozen-lockfile`                                                |
-| Compile from the repository root | `bun build --compile packages/cli/src/main.mts --outfile .artifacts/bin/psgmc` |
-| Check the artifact               | `.artifacts/bin/psgmc --help`                                                  |
-| Copy to the server               | `scp .artifacts/bin/psgmc operator@server:psgmc`                               |
-| Install on the server            | `sudo install -m 0755 ./psgmc /usr/local/bin/psgmc`                            |
+| Step                             | Command                                                                                                                     |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Fetch submodules                 | `git submodule update --init --recursive`                                                                                   |
+| Install workspace dependencies   | `bun install --frozen-lockfile`                                                                                             |
+| Compile from the repository root | `bun build --compile --production --define process.env.DEV=false packages/cli/src/main.mts --outfile .artifacts/bin/psgmui` |
+| Check the artifact               | `.artifacts/bin/psgmui --help`                                                                                              |
+| Copy to the server               | `scp .artifacts/bin/psgmui operator@server:psgmui`                                                                          |
+| Install on the server            | `sudo install -m 0755 ./psgmui /usr/local/bin/psgmui`                                                                       |
 
 ## Open a vault on the server
 
@@ -37,7 +37,7 @@ install -d -m 0700 "$HOME/.local/share/psgmc"
 export PSGMC_STORE="$HOME/.local/share/psgmc/profiles.sqlite"
 sudo mkdir -p /run/secrets
 sudo install -o "$(id -un)" -m 0400 "$PSGMC_KEY_FILE" /run/secrets/psgmc-key
-psgmc connection list
+psgmui connection list
 ```
 
-On a fresh vault the list is empty. Run `psgmc connection add` to save a connection, then `psgmc` to open the menu.
+On a fresh vault the list is empty. Run `psgmui connection add` to save a connection, then `psgmui` to open the interface.

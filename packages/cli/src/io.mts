@@ -1,3 +1,4 @@
+import {randomBytes} from "node:crypto";
 import {lookup} from "node:dns/promises";
 import {readFileSync} from "node:fs";
 
@@ -73,14 +74,29 @@ export async function openPostgres(settings: Profile, database = settings.databa
 }
 
 /**
+ * Run an operation against the selected database and return its result.
+ * @category cli
+ */
+export async function queryPostgres<T>(ctx: Context, fn: (sql: SQL) => Promise<T>) {
+    if (!ctx.profile) throw new Error("Select a connection with --profile <name>");
+    const settings = withVault((v) => v.get(ctx.profile!));
+    await using sql = await openPostgres(settings, ctx.database);
+    return await fn(sql);
+}
+
+/**
  * Run an operation against the selected database and print its JSON result.
  * @category cli
  */
 export async function withPostgres(ctx: Context, fn: (sql: SQL) => Promise<unknown>) {
-    if (!ctx.profile) throw new Error("Select a connection with --profile <name>");
-    const settings = withVault((v) => v.get(ctx.profile!));
-    await using sql = await openPostgres(settings, ctx.database);
-    const result = await fn(sql);
-
+    const result = await queryPostgres(ctx, fn);
     console.log(JSON.stringify(result ?? {ok: true}, null, 2));
+}
+
+/**
+ * Generate a password whose characters need no percent-encoding in a connection URL.
+ * @category cli
+ */
+export function generatePassword() {
+    return randomBytes(24).toString("hex");
 }

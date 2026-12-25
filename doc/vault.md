@@ -11,5 +11,5 @@
 If your credential provider supplies `DB_PASSWORD`, run this on the task node with `CONTAINER_ID` set to the running task container ID.
 
 ```sh
-printf '%s' "$DB_PASSWORD" | docker exec -i "$CONTAINER_ID" cli connection replace production --host db.example.org --user dbadmin --password-stdin
+printf '%s' "$DB_PASSWORD" | docker exec -i "$CONTAINER_ID" psgmui connection replace production --host db.example.org --user dbadmin --password-stdin
 ```

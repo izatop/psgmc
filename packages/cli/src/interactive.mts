@@ -21,24 +21,11 @@ function field(message: string, required: boolean, defaultValue?: string) {
  * Collect one operation through terminal menus and return its Commander arguments.
  * @category cli
  */
-export async function interactiveArgs(
-    groups: Command[],
-    groupName?: string,
-    operation?: string,
-    context: Context = {},
-) {
+export async function interactiveArgs(groups: Command[], groupName: string, operation: string, context: Context = {}) {
     if (!process.stdin.isTTY) throw new Error("Interactive mode requires a terminal. Use --help for CLI options.");
-    groupName ??= await choose(
-        "Command group",
-        groups.map((group) => group.name()),
-    );
     const group = groups.find((cmd) => cmd.name() === groupName);
     if (!group) throw new Error("Unknown command group: " + groupName);
 
-    operation ??= await choose(
-        "Operation",
-        group.commands.map((command) => command.name()),
-    );
     const command = group.commands.find((cmd) => cmd.name() === operation);
     if (!command) throw new Error("Unknown operation: " + operation);
 

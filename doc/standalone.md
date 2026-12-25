@@ -16,13 +16,13 @@ Keep the path in your deployment environment for subsequent Compose commands. Ba
 
 ## Start the CLI
 
-| Task                                       | Command                                                  |
-| ------------------------------------------ | -------------------------------------------------------- |
-| Start the service                          | `docker compose up -d cli`                               |
-| Save a connection through the prompts      | `docker compose exec cli cli connection add`             |
-| List profiles to verify the saved name     | `docker compose exec -T cli cli connection list`         |
-| Open the menu                              | `docker compose exec cli cli`                            |
-| List roles for a profile named production  | `docker compose exec -T cli cli -p production role list` |
-| Stop the service and keep the named volume | `docker compose down`                                    |
+| Task                                       | Command                                                     |
+| ------------------------------------------ | ----------------------------------------------------------- |
+| Start the service                          | `docker compose up -d cli`                                  |
+| Save a connection through the prompts      | `docker compose exec cli psgmui connection add`             |
+| List profiles to verify the saved name     | `docker compose exec -T cli psgmui connection list`         |
+| Open the interface                         | `docker compose exec cli psgmui`                            |
+| List roles for a profile named production  | `docker compose exec -T cli psgmui -p production role list` |
+| Stop the service and keep the named volume | `docker compose down`                                       |
 
-For scripted operations, the first `cli` selects the Compose service and the second invokes the executable. See the [command reference](commands.md).
+In these commands `cli` is the Compose service and `psgmui` is the executable. See the [command reference](commands.md).

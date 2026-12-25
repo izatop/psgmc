@@ -4,7 +4,7 @@ import {readFileSync} from "node:fs";
 
 import {SQL} from "bun";
 
-const entry = "/app/psgmc";
+const entry = "/app/psgmui";
 const host = process.env.PSGMC_TEST_HOST;
 if (!host) throw new Error("Run bun run test:integration to provision an isolated PostgreSQL instance");
 
@@ -20,6 +20,37 @@ function invoke(args: string[], value?: string) {
     const run = Bun.spawnSync([entry, ...args], {stdin: value === undefined ? "ignore" : Buffer.from(value + "\n")});
     if (run.exitCode) throw new Error(run.stderr.toString().trim() || "CLI failed");
     return JSON.parse(run.stdout.toString());
+}
+
+async function drive(args: string[], steps: readonly (readonly [prompt: string, answer: string])[]) {
+    let output = "";
+    let pending = "";
+    let step = 0;
+    const session = Bun.spawn([entry, ...args], {
+        timeout: 15000,
+        terminal: {
+            cols: 120,
+            rows: 32,
+            data(terminal, bytes) {
+                const chunk = Buffer.from(bytes).toString();
+                output += chunk;
+                pending += chunk;
+                const next = steps[step];
+                if (next && Bun.stripANSI(pending).includes(next[0])) {
+                    step++;
+                    pending = "";
+                    terminal.write(next[1]);
+                }
+            },
+        },
+    });
+
+    try {
+        const exitCode = await session.exited;
+        return {exitCode, output: Bun.stripANSI(output), waitingFor: steps[step]?.[0]};
+    } finally {
+        session.terminal?.close();
+    }
 }
 
 test("manage profiles, database access, users and group membership through CLI and guided menu", async () => {
@@ -153,78 +184,32 @@ test("manage profiles, database access, users and group membership through CLI a
         expect(() => cli(...profile, "user", "reset-password", role)).toThrow("Login user not found");
         expect(() => cli(...profile, "user", "rename", role, "other name")).toThrow("Login user not found");
 
-        const answers = [
-            ["Connection profile", "\r"],
-            ["Database override", "\r"],
-            ["? name", renamed + "\r"],
-            ["Enter the password manually?", "y\r"],
-            ["New user password", initial + "\r"],
-        ] as const;
-        let shown = "";
-        let unread = "";
-        let answered = 0;
-        const guidedReset = Bun.spawn([entry, "user", "reset-password"], {
-            timeout: 10000,
-            terminal: {
-                data(terminal, bytes) {
-                    const chunk = Buffer.from(bytes).toString();
-                    shown += chunk;
-                    unread += chunk;
-                    const next = answers[answered];
-                    if (next && Bun.stripANSI(unread).includes(next[0])) {
-                        answered++;
-                        unread = "";
-                        terminal.write(next[1]);
-                    }
-                },
-            },
-        });
+        const guidedReset = await drive(
+            ["user", "reset-password"],
+            [
+                ["Connection profile", "\r"],
+                ["Database override", "\r"],
+                ["? name", renamed + "\r"],
+                ["Enter the password manually?", "y\r"],
+                ["New user password", initial + "\r"],
+            ],
+        );
+        expect(guidedReset).toMatchObject({exitCode: 0, waitingFor: undefined});
+        expect(guidedReset.output.includes(initial)).toBeFalse();
+        await using manual = new SQL({...options, username: renamed, password: initial});
+        expect((await manual`SELECT current_user AS name`)[0].name).toBe(renamed);
 
-        try {
-            expect(await guidedReset.exited).toBe(0);
-            expect(answered).toBe(answers.length);
-            expect(shown.includes(initial)).toBeFalse();
-            await using manual = new SQL({...options, username: renamed, password: initial});
-            expect((await manual`SELECT current_user AS name`)[0].name).toBe(renamed);
-        } finally {
-            guidedReset.terminal?.close();
-        }
-
-        const steps = [
-            ["Command group", "\x1b[B\r"],
-            ["Operation", "\r"],
-            ["Connection profile", "\r"],
-            ["Database override", "\r"],
-            ["? name", "guided database\r"],
-        ] as const;
-        let output = "";
-        let pending = "";
-        let step = 0;
-        const session = Bun.spawn([entry], {
-            timeout: 10000,
-            terminal: {
-                data(terminal, bytes) {
-                    const chunk = Buffer.from(bytes).toString();
-                    output += chunk;
-                    pending += chunk;
-                    const next = steps[step];
-                    if (next && Bun.stripANSI(pending).includes(next[0])) {
-                        step++;
-                        pending = "";
-                        terminal.write(next[1]);
-                    }
-                },
-            },
-        });
-
-        try {
-            expect(await session.exited).toBe(0);
-            expect(step).toBe(steps.length);
-            expect(output).toContain('"ok": true');
-            expect(await sql`SELECT datname FROM pg_database WHERE datname='guided database'`).toHaveLength(1);
-        } finally {
-            session.terminal?.close();
-        }
+        const guidedAdd = await drive(
+            ["database", "add"],
+            [
+                ["Connection profile", "\r"],
+                ["Database override", "\r"],
+                ["? name", "guided database\r"],
+            ],
+        );
+        expect(guidedAdd).toMatchObject({exitCode: 0, waitingFor: undefined});
+        expect(guidedAdd.output).toContain('"ok": true');
+        expect(await sql`SELECT datname FROM pg_database WHERE datname='guided database'`).toHaveLength(1);
 
         cli(...profile, "role", "revoke", role, renamed);
         expect(roleList()).toContainEqual({name: role, login: false, members: []});
@@ -284,4 +269,105 @@ test("apply database ownership and read-write privileges to existing and future 
     expect(
         (await setup`SELECT has_database_privilege('inventory_migrator','postgres','CREATE') AS rights`)[0].rights,
     ).toBeFalse();
+    cli("connection", "remove", "preset-admin");
 }, 30000);
+
+test("operate connections, templates, users and roles in the terminal interface", async () => {
+    const admin = readFileSync("/run/secrets/pg-password", "utf8").trimEnd();
+    const options = {adapter: "postgres" as const, hostname: host, database: "ui_shop", ssl: false as const, max: 1};
+    await using sql = new SQL({...options, database: "postgres", username: "postgres", password: admin});
+    await sql.unsafe("CREATE DATABASE ui_shop");
+    await sql.unsafe("CREATE ROLE ui_operator LOGIN SUPERUSER PASSWORD 'before'");
+
+    const added = await drive(
+        [],
+        [
+            ["No saved connections", "n"],
+            ["Save and connect", "ui"],
+            ["ui", "\t" + "127.0.0.1"],
+            ["127.0.0.1", "\t\t" + "ui_operator"],
+            ["ui_operator", "\t" + "wrong"],
+            ["•••••", "\t" + "\x15ui_shop"],
+            ["ui_shop", "\t\x1b[C"],
+            ["(•) disable", "\x13"],
+            ["CONNECTION_REFUSED", "\x1b[A".repeat(5)],
+            ["❯ Host", "\x15" + host],
+            [host!, "\x13"],
+            [/authentication failed/.source, "\x1b[B".repeat(3)],
+            ["❯ Password", "\x15before"],
+            ["••••••", "\x13"],
+            ["Saved connection ui", "q"],
+        ],
+    );
+    expect(added).toMatchObject({exitCode: 0, waitingFor: undefined});
+    expect(cli("connection", "list")).toEqual(["ui"]);
+
+    const created = await drive(
+        ["interactive", "template"],
+        [
+            ["Not applied to ui_shop", "a"],
+            ["Type the name", "ui_sho"],
+            ["ui_sho", "\x13"],
+            ["exactly to confirm", "p"],
+            ["ui_shop", "\x13"],
+            ["Applied application: ui_shop_migrator", "3"],
+            ["Member of", "n"],
+            ["Template access", "ui_app"],
+            ["ui_app", "\t\t\x1b[C"],
+            ["(•) read and write", "\x13"],
+            ["ui_app is ready", "d"],
+            ["sent to the terminal clipboard", "\r"],
+            ["Created ui_app with role ui_shop_rw", "q"],
+        ],
+    );
+    expect(created).toMatchObject({exitCode: 0, waitingFor: undefined});
+    const url = created.output.match(/postgresql:\/\/ui_app:[0-9a-f]{48}@\S+/)?.[0];
+    expect(url).toEndWith("/ui_shop?sslmode=disable");
+    await using app = new SQL(url!, {max: 1});
+    expect((await app`SELECT pg_has_role('ui_shop_rw', 'member') AS member`)[0].member).toBeTrue();
+
+    const rotated = await drive(
+        ["-p", "ui"],
+        [
+            ["Member of", "/"],
+            ["Filter", "ui_op"],
+            ["Filter: ui_op", "\r"],
+            ["❯ ui_operator", "p"],
+            ["Reset password of ui_operator", "\x13"],
+            ["Updated saved connections: ui", "\r"],
+            ["Member of", "/ui_app\r"],
+            ["❯ ui_app", "r"],
+            ["Rename ui_app", "_2"],
+            ["ui_app_2", "\x13"],
+            ["Renamed ui_app to ui_app_2", "q"],
+        ],
+    );
+    expect(rotated).toMatchObject({exitCode: 0, waitingFor: undefined});
+    expect(cli("-p", "ui", "user", "list").users.map((user: {name: string}) => user.name)).toContain("ui_app_2");
+
+    const roles = await drive(
+        ["interactive", "role"],
+        [
+            ["Members", "n"],
+            ["New group role", "ui_readers"],
+            ["ui_readers", "\x13"],
+            ["Created role ui_readers", "m"],
+            ["Members of ui_readers", "/ui_app\r"],
+            ["Filter: ui_app", " "],
+            ["[+]", "\r"],
+            ["Changed 1 membership of ui_readers", "x"],
+            ["Remove ui_readers from ui?", "\t\r"],
+            ["Removed ui_readers", "q"],
+        ],
+    );
+    expect(roles).toMatchObject({exitCode: 0, waitingFor: undefined});
+    expect(cli("-p", "ui", "role", "list").roles.map((role: {name: string}) => role.name)).not.toContain("ui_readers");
+
+    await app.close();
+    cli("-p", "ui", "user", "remove", "ui_app_2");
+    expect(() =>
+        withPassword(admin, "-p", "ui", "-d", "postgres", "user", "add", "x", "--access", "read-write"),
+    ).toThrow("Apply the application template to postgres first");
+    expect(await sql`SELECT FROM pg_roles WHERE rolname='x'`).toHaveLength(0);
+    cli("connection", "remove", "ui");
+}, 60000);

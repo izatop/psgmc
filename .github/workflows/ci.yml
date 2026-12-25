@@ -36,15 +36,15 @@ jobs:
       - name: Build and run the Bun CLI bundle
         working-directory: ${{ runner.temp }}
         run: |
-          bun build "$GITHUB_WORKSPACE/packages/cli/src/main.mts" --target=bun \
-            --banner='#!/usr/bin/env bun' --outfile=psgmc
-          chmod +x psgmc
-          ./psgmc role apply --help
+          bun build "$GITHUB_WORKSPACE/packages/cli/src/main.mts" --target=bun --production \
+            --define process.env.DEV=false --banner='#!/usr/bin/env bun' --outfile=psgmui
+          chmod +x psgmui
+          ./psgmui role apply --help
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: github.event_name == 'push' && github.ref_type == 'tag'
         with:
           name: psgmc-cli
-          path: ${{ runner.temp }}/psgmc
+          path: ${{ runner.temp }}/psgmui
           if-no-files-found: error
       - name: Validate launchers and deployment manifests
         env:
@@ -52,7 +52,7 @@ jobs:
           PSGMC_IMAGE: psgmc:ci
           PSGMC_NODE: ci-node
         run: |
-          bash -n bin/psgmc
+          bash -n bin/psgmui
           bash -n bin/test-in-docker
           docker compose --profile setup config --quiet
           docker compose -f compose.test.yml config --quiet
@@ -93,7 +93,7 @@ jobs:
             --label "org.opencontainers.image.revision=$GITHUB_SHA" -t psgmc:ci .
           docker run -d --name psgmc-ci psgmc:ci nodemon
           trap 'docker rm -f psgmc-ci >/dev/null' EXIT
-          docker exec psgmc-ci cli role apply --help
+          docker exec psgmc-ci psgmui role apply --help
           docker stop -t 5 psgmc-ci
           test "$(docker inspect -f '{{.State.ExitCode}}' psgmc-ci)" = 0
       - name: Verify the vault secret on a single-node Swarm
@@ -135,7 +135,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP/release/psgmc" \
+          gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP/release/psgmui" \
             --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
 
   publish:

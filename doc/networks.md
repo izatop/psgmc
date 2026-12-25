@@ -29,10 +29,10 @@ export COMPOSE_FILE=compose.yml:network-profile-billing.yml:network-profile-inve
 docker compose up -d cli
 ```
 
-| Task                         | Command or prompt value                                                                                               |
-| ---------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| Add the billing connection   | Run `docker compose exec cli cli connection add`. Choose profile `billing`, host `billing-postgres`, and port `5432`. |
-| Add the inventory connection | Repeat with profile `inventory` and host `inventory-postgres`. Select the TLS mode supported by each server.          |
-| Verify each route            | Run `docker compose exec -T cli cli -p billing role list`, then repeat with `-p inventory`.                           |
+| Task                         | Command or prompt value                                                                                                  |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| Add the billing connection   | Run `docker compose exec cli psgmui connection add`. Choose profile `billing`, host `billing-postgres`, and port `5432`. |
+| Add the inventory connection | Repeat with profile `inventory` and host `inventory-postgres`. Select the TLS mode supported by each server.             |
+| Verify each route            | Run `docker compose exec -T cli psgmui -p billing role list`, then repeat with `-p inventory`.                           |
 
 When using `verify-full`, the connection hostname must match the database certificate.

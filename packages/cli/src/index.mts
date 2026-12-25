@@ -5,13 +5,14 @@ import {databases} from "./commands/database.mjs";
 import {roles} from "./commands/role.mjs";
 import {users} from "./commands/user.mjs";
 import {interactiveArgs} from "./interactive.mjs";
+import {tabs} from "./ui/theme.mjs";
 
 /**
  * Run a flag-based command or guide the operator through a single operation.
  * @category cli
  */
 export async function main(argv: string[]) {
-    const root = new Command("psgmc")
+    const root = new Command("psgmui")
         .description("Manage PostgreSQL connections, databases, users and roles")
         .option("-p, --profile <name>", "Saved connection")
         .option("-d, --database <db>", "Override the profile database");
@@ -38,12 +39,26 @@ export async function main(argv: string[]) {
             });
         });
 
-    root.command("interactive [group] [operation]")
+    root.command("interactive [group] [operation]", {isDefault: true})
         .alias("shell")
-        .description("Choose and run one operation")
+        .description("Open the terminal interface, or be prompted for one operation")
         .action(async (group, operation) => {
-            const args = await interactiveArgs(groups, group, operation, ctx());
-            await root.parseAsync(args, {from: "user"});
+            if (group && operation) {
+                const args = await interactiveArgs(groups, group, operation, ctx());
+                await root.parseAsync(args, {from: "user"});
+                return;
+            }
+
+            if (group && !tabs.some((name) => name === group)) throw new Error("Unknown command or section: " + group);
+            if (!process.stdin.isTTY || !process.stdout.isTTY)
+                throw new Error("The interface requires a terminal. Use --help for CLI options.");
+            // Containers rarely forward COLORTERM. Every common terminal supports 256 colors.
+            if (!process.env.COLORTERM && !process.env.NO_COLOR) process.env.FORCE_COLOR ??= "2";
+            const {runInterface} = await import("./ui/index.jsx");
+            await runInterface(
+                ctx(),
+                tabs.find((name) => name === group),
+            );
         });
 
     try {

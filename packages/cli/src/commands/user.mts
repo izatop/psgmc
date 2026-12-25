@@ -1,9 +1,7 @@
-import {randomBytes} from "node:crypto";
+import {Command, Option} from "@commander-js/extra-typings";
+import {createUser, dropPrincipal, listUsers, renameUser, resetPassword} from "@psgmc/postgres";
 
-import {Command} from "@commander-js/extra-typings";
-import {createPrincipal, dropPrincipal, listUsers, renameUser, resetPassword} from "@psgmc/postgres";
-
-import {type Context, password, withPostgres} from "../io.mjs";
+import {type Context, generatePassword, password, withPostgres} from "../io.mjs";
 
 /**
  * Register login management and privilege-aware user listings.
@@ -20,9 +18,15 @@ export function users(ctx: () => Context) {
     group
         .command("add <name>")
         .option("--password-stdin", "Read the new password from stdin")
+        .addOption(
+            new Option("--access <role>", "Join an application template role of the selected database").choices([
+                "migrator",
+                "read-write",
+            ] as const),
+        )
         .action(async (name, opts) => {
             const value = await password(opts.passwordStdin, "New user password");
-            await withPostgres(ctx(), (sql) => createPrincipal(sql, name, value));
+            await withPostgres(ctx(), (sql) => createUser(sql, name, value, opts.access));
         });
 
     group
@@ -40,8 +44,7 @@ export function users(ctx: () => Context) {
                 opts.password || opts.passwordStdin
                     ? await password(opts.passwordStdin, "New user password")
                     : undefined;
-            // Hexadecimal characters need no percent-encoding in a connection URL.
-            const value = supplied ?? randomBytes(24).toString("hex");
+            const value = supplied ?? generatePassword();
 
             await withPostgres(ctx(), async (sql) => {
                 await resetPassword(sql, name, value);

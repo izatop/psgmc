@@ -130,6 +130,61 @@ export async function listUsers(sql: SQL, scope: string, schemaName?: string) {
 }
 
 /**
+ * List databases with their owner, size, sessions and application template roles.
+ * @category postgres
+ */
+export async function listDatabases(sql: SQL): Promise<DatabaseInfo[]> {
+    return sql`
+        SELECT d.datname AS name, pg_get_userbyid(d.datdba) AS owner,
+               CASE WHEN has_database_privilege(d.oid, 'CONNECT')
+                    THEN pg_size_pretty(pg_database_size(d.oid)) END AS size,
+               (SELECT count(*)::int FROM pg_stat_activity a WHERE a.datid = d.oid) AS sessions,
+               (SELECT rolname FROM pg_roles
+                WHERE shobj_description(oid, 'pg_authid') = 'psgmc:application:' || d.oid || ':migrator') AS migrator,
+               (SELECT rolname FROM pg_roles
+                WHERE shobj_description(oid, 'pg_authid') = 'psgmc:application:' || d.oid || ':rw') AS "readWrite"
+        FROM pg_database d WHERE d.datallowconn AND NOT d.datistemplate
+        ORDER BY d.datname
+    `;
+}
+
+/**
+ * Describe a connectable database and the roles that the application template created for it.
+ * @category postgres
+ */
+export type DatabaseInfo = {
+    name: string;
+    owner: string;
+    size: string | null;
+    sessions: number;
+    migrator: string | null;
+    readWrite: string | null;
+};
+
+/**
+ * Name the application template role that a new login joins.
+ * @category postgres
+ */
+export type Access = "migrator" | "read-write";
+
+/**
+ * Create a login and optionally add it to an application template role of the selected database.
+ * @category postgres
+ */
+export async function createUser(sql: SQL, name: string, password: string, access?: Access) {
+    await sql.begin(async (tx) => {
+        await createPrincipal(tx, name, password);
+        if (!access) return;
+
+        const [context] = await tx`SELECT current_database() AS database`;
+        const database = (await listDatabases(tx)).find((item) => item.name === context.database);
+        const role = access === "migrator" ? database?.migrator : database?.readWrite;
+        if (!role) throw new Error("Apply the application template to " + context.database + " first");
+        await membership(tx, role, name, true);
+    });
+}
+
+/**
  * Create a login with a password or a NOLOGIN group role.
  * @category postgres
  */
@@ -168,6 +223,16 @@ export async function resetPassword(sql: SQL, name: string, password: string) {
 export async function dropPrincipal(sql: SQL, name: string, login: boolean) {
     await requireKind(sql, name, login);
     await sql.unsafe("DROP ROLE " + identifier(name));
+}
+
+/**
+ * Grant and revoke several direct memberships in one transaction.
+ * @category postgres
+ */
+export async function changeMemberships(sql: SQL, changes: {role: string; user: string; grant: boolean}[]) {
+    await sql.begin(async (tx) => {
+        for (const {role, user, grant} of changes) await membership(tx, role, user, grant);
+    });
 }
 
 /**

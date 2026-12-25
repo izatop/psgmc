@@ -10,6 +10,12 @@
     "@inquirer/prompts": "^8.8.1",
     "@psgmc/postgres": "workspace:*",
     "@psgmc/vault": "workspace:*",
-    "commander": "catalog:"
+    "commander": "catalog:",
+    "ink": "^8.0.0",
+    "react": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.4",
+    "react-devtools-core": "^8.0.1"
   }
 }
