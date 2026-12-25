@@ -26,7 +26,7 @@ Run these commands from the checkout with Git, Bash and Docker Compose available
 | Save a connection        | `bin/psgmc connection add`                     | Follow the prompts for profile name, host, login, connection options and password.                                                  |
 | Open the menu            | `bin/psgmc`                                    | Choose a group and operation with the arrow keys and Enter. Each invocation performs one operation. Ctrl+C cancels a prompt.        |
 | Run a command directly   | `bin/psgmc -p production -d billing role list` | Select a saved connection and optional database override. Management commands print JSON and return a nonzero exit code on failure. |
-| Inspect usage            | `bin/psgmc user change --help`                 | Append `--help` to any group or command.                                                                                            |
+| Inspect usage            | `bin/psgmc user reset-password --help`         | Append `--help` to any group or command.                                                                                            |
 
 The launcher starts a disposable container with `docker compose run --rm`, forwards arguments and disables TTY allocation for pipes. The named volume `profiles` outlives each invocation. The wrapper loads `compose.yml` first and then `dist/network-profile-*.yml` in filename order. Use names such as `network-profile-10-dev.yml` and `network-profile-20-extra.yml` to control precedence.
 

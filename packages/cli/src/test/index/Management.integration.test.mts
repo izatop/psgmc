@@ -138,11 +138,57 @@ test("manage profiles, database access, users and group membership through CLI a
 
         await using first = new SQL({...options, username: user, password: initial});
         expect((await first`SELECT current_user AS name`)[0].name).toBe(user);
-        withPassword(admin, ...profile, "user", "change", user, "--new-name", renamed);
+        expect(cli(...profile, "user", "rename", user, renamed)).toEqual({ok: true});
+        expect(withPassword(admin, ...profile, "user", "reset-password", renamed)).toEqual({ok: true});
         await using updated = new SQL({...options, username: renamed, password: admin});
         expect((await updated`SELECT current_user AS name`)[0].name).toBe(renamed);
         await using stale = new SQL({...options, username: renamed, password: initial});
         await expect(stale`SELECT 1`).rejects.toThrow();
+
+        const reset = cli(...profile, "user", "reset-password", renamed);
+        expect(reset).toEqual({user: renamed, password: expect.stringMatching(/^[0-9a-f]{48}$/)});
+        const dsn = `postgres://${encodeURIComponent(renamed)}:${reset.password}@${host}/${encodeURIComponent(db)}`;
+        await using generated = new SQL(dsn, {max: 1});
+        expect((await generated`SELECT current_user AS name`)[0].name).toBe(renamed);
+        expect(() => cli(...profile, "user", "reset-password", role)).toThrow("Login user not found");
+        expect(() => cli(...profile, "user", "rename", role, "other name")).toThrow("Login user not found");
+
+        const answers = [
+            ["Connection profile", "\r"],
+            ["Database override", "\r"],
+            ["? name", renamed + "\r"],
+            ["Enter the password manually?", "y\r"],
+            ["New user password", initial + "\r"],
+        ] as const;
+        let shown = "";
+        let unread = "";
+        let answered = 0;
+        const guidedReset = Bun.spawn([entry, "user", "reset-password"], {
+            timeout: 10000,
+            terminal: {
+                data(terminal, bytes) {
+                    const chunk = Buffer.from(bytes).toString();
+                    shown += chunk;
+                    unread += chunk;
+                    const next = answers[answered];
+                    if (next && Bun.stripANSI(unread).includes(next[0])) {
+                        answered++;
+                        unread = "";
+                        terminal.write(next[1]);
+                    }
+                },
+            },
+        });
+
+        try {
+            expect(await guidedReset.exited).toBe(0);
+            expect(answered).toBe(answers.length);
+            expect(shown.includes(initial)).toBeFalse();
+            await using manual = new SQL({...options, username: renamed, password: initial});
+            expect((await manual`SELECT current_user AS name`)[0].name).toBe(renamed);
+        } finally {
+            guidedReset.terminal?.close();
+        }
 
         const steps = [
             ["Command group", "\x1b[B\r"],

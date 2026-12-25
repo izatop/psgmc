@@ -82,7 +82,13 @@ export async function interactiveArgs(
             case "--password-stdin":
                 continue;
             case "--password":
-                if (await confirm({message: "Change password?"}, {output: process.stderr})) args.push("--password");
+                if (
+                    await confirm(
+                        {message: "Enter the password manually? (No generates one)", default: false},
+                        {output: process.stderr},
+                    )
+                )
+                    args.push("--password");
                 continue;
             default:
                 value = await field(option.long!.slice(2), option.mandatory, option.defaultValue);

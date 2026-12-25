@@ -144,18 +144,21 @@ async function requireKind(sql: SQL, name: string, login: boolean) {
 }
 
 /**
- * Rename a login or change its password in one transaction.
+ * Rename a login role.
  * @category postgres
  */
-export async function changeUser(sql: SQL, name: string, newName?: string, password?: string) {
-    if (newName === undefined && password === undefined) throw new Error("Specify a new name or password");
-    await sql.begin(async (tx) => {
-        await requireKind(tx, name, true);
-        if (newName !== undefined)
-            await tx.unsafe("ALTER ROLE " + identifier(name) + " RENAME TO " + identifier(newName));
-        if (password !== undefined)
-            await tx.unsafe("ALTER ROLE " + identifier(newName ?? name) + " PASSWORD " + passwordLiteral(password));
-    });
+export async function renameUser(sql: SQL, name: string, newName: string) {
+    await requireKind(sql, name, true);
+    await sql.unsafe("ALTER ROLE " + identifier(name) + " RENAME TO " + identifier(newName));
+}
+
+/**
+ * Replace the password of an existing login role.
+ * @category postgres
+ */
+export async function resetPassword(sql: SQL, name: string, password: string) {
+    await requireKind(sql, name, true);
+    await sql.unsafe("ALTER ROLE " + identifier(name) + " PASSWORD " + passwordLiteral(password));
 }
 
 /**

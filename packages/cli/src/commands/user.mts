@@ -1,5 +1,7 @@
+import {randomBytes} from "node:crypto";
+
 import {Command} from "@commander-js/extra-typings";
-import {changeUser, createPrincipal, dropPrincipal, listUsers} from "@psgmc/postgres";
+import {createPrincipal, dropPrincipal, listUsers, renameUser, resetPassword} from "@psgmc/postgres";
 
 import {type Context, password, withPostgres} from "../io.mjs";
 
@@ -24,16 +26,27 @@ export function users(ctx: () => Context) {
         });
 
     group
-        .command("change <name>")
-        .option("--new-name <name>")
-        .option("--password", "Prompt for a new password")
+        .command("rename <name> <new-name>")
+        .description("Rename a login")
+        .action((name, newName) => withPostgres(ctx(), (sql) => renameUser(sql, name, newName)));
+
+    group
+        .command("reset-password <name>")
+        .description("Set a new password, or generate and print a URL-safe one when none is supplied")
+        .option("--password", "Prompt for the new password")
         .option("--password-stdin", "Read the new password from stdin")
         .action(async (name, opts) => {
-            const value =
+            const supplied =
                 opts.password || opts.passwordStdin
                     ? await password(opts.passwordStdin, "New user password")
                     : undefined;
-            await withPostgres(ctx(), (sql) => changeUser(sql, name, opts.newName, value));
+            // Hexadecimal characters need no percent-encoding in a connection URL.
+            const value = supplied ?? randomBytes(24).toString("hex");
+
+            await withPostgres(ctx(), async (sql) => {
+                await resetPassword(sql, name, value);
+                if (supplied === undefined) return {user: name, password: value};
+            });
         });
 
     group.command("remove <name>").action((name) => withPostgres(ctx(), (sql) => dropPrincipal(sql, name, true)));
