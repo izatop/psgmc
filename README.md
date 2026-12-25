@@ -14,7 +14,7 @@
 
 ![Users section with a list of logins, their roles and the details of the selected login](doc/images/users.png)
 
-psgmc gives you a keyboard-driven interface, `psgmui`, and the same operations as commands with JSON output. It runs in a container next to your databases, so PostgreSQL does not need a public port. Connections are stored in an encrypted vault.
+psgmc gives you a keyboard-driven interface and the same operations as commands with JSON output. It runs in a container next to your databases, so PostgreSQL does not need a public port. Connections are stored in an encrypted vault.
 
 ## Features
 
@@ -57,7 +57,7 @@ You need Docker Compose, OpenSSL and a PostgreSQL server that a container can re
 
     ```sh
     docker compose up -d cli
-    docker compose exec cli psgmui
+    docker compose exec cli psgmc
     ```
 
 4. Press `n` to add a connection. Then use `1`–`5` to move between sections. The bottom line shows the keys for each view.
@@ -71,21 +71,21 @@ New connections use TLS with certificate verification. Choose `disable` only for
 | `<database>_migrator` | Deployment logins  | Owns the database. Creates schemas and objects.    |
 | `<database>_rw`       | Application logins | Connects, reads and writes tables, uses sequences. |
 
-Applying the template transfers ownership of the database to the migration role, so psgmui asks you to type the database name. Existing tables keep their owners. Each migration session starts with `SET ROLE <database>_migrator`, so that new objects get the right privileges. See [Applying the application preset](doc/commands.md#applying-the-application-preset).
+Applying the template transfers ownership of the database to the migration role, so psgmc asks you to type the database name. Existing tables keep their owners. Each migration session starts with `SET ROLE <database>_migrator`, so that new objects get the right privileges. See [Applying the application preset](doc/commands.md#applying-the-application-preset).
 
 ## Scripting
 
 Database, user and role operations are also available as commands. Select a saved connection with `-p` and, if needed, another database with `-d`:
 
 ```sh
-docker compose exec -T cli psgmui -p production database list
-docker compose exec -T cli psgmui -p production -d billing role apply
+docker compose exec -T cli psgmc -p production database list
+docker compose exec -T cli psgmc -p production -d billing role apply
 printf '%s' "$APP_PASSWORD" |
-    docker compose exec -T cli psgmui -p production -d billing user add app_login --access read-write --password-stdin
-docker compose exec -T cli psgmui -p production user reset-password app_login
+    docker compose exec -T cli psgmc -p production -d billing user add app_login --access read-write --password-stdin
+docker compose exec -T cli psgmc -p production user reset-password app_login
 ```
 
-Commands return a nonzero exit code on failure. Run `psgmui --help`, or see the [command reference](doc/commands.md).
+Commands return a nonzero exit code on failure. Run `psgmc --help`, or see the [command reference](doc/commands.md).
 
 ## Documentation
 
@@ -96,7 +96,7 @@ Commands return a nonzero exit code on failure. Run `psgmui --help`, or see the 
 | [Standalone Compose](doc/standalone.md)  | Manage existing databases from one Docker host.       |
 | [Docker networks](doc/networks.md)       | Reach databases in different Compose projects.        |
 | [Docker Swarm](doc/swarm.md)             | Run psgmc as a service with a Swarm secret.           |
-| [Linux CLI](doc/binary.md)               | Install without Docker.                               |
+| [Linux CLI](doc/binary.md)               | Install without Docker on x86-64 or ARM64.            |
 | [Credentials and recovery](doc/vault.md) | Back up and restore the vault and its key.            |
 | [Container image](doc/images.md)         | Choose an image tag and see how images are published. |
 

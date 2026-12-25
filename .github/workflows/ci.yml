@@ -37,14 +37,14 @@ jobs:
         working-directory: ${{ runner.temp }}
         run: |
           bun build "$GITHUB_WORKSPACE/packages/cli/src/main.mts" --target=bun --production \
-            --define process.env.DEV=false --banner='#!/usr/bin/env bun' --outfile=psgmui
-          chmod +x psgmui
-          ./psgmui role apply --help
+            --define process.env.DEV=false --banner='#!/usr/bin/env bun' --outfile=psgmc
+          chmod +x psgmc
+          ./psgmc role apply --help
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: github.event_name == 'push' && github.ref_type == 'tag'
         with:
           name: psgmc-cli
-          path: ${{ runner.temp }}/psgmui
+          path: ${{ runner.temp }}/psgmc
           if-no-files-found: error
       - name: Validate launchers and deployment manifests
         env:
@@ -52,8 +52,9 @@ jobs:
           PSGMC_IMAGE: psgmc:ci
           PSGMC_NODE: ci-node
         run: |
-          bash -n bin/psgmui
+          bash -n bin/psgmc
           bash -n bin/test-in-docker
+          bash -n bin/build-binary
           docker compose --profile setup config --quiet
           docker compose -f compose.test.yml config --quiet
           docker stack config -c compose.stack.yml > /dev/null
@@ -61,13 +62,14 @@ jobs:
         run: docker run --rm -i rhysd/actionlint@sha256:887a259a5a534f3c4f36cb02dca341673c6089431057242cdc931e9f133147e9 - < .github/workflows/ci.yml
 
   integration:
-    name: Integration / PostgreSQL ${{ matrix.postgres }}
-    runs-on: ubuntu-24.04
+    name: Integration / PostgreSQL ${{ matrix.postgres }} / ${{ matrix.arch }}
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
         postgres: ["18", "17"]
+        arch: [amd64, arm64]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -77,10 +79,42 @@ jobs:
         env:
           PG_MAJOR: ${{ matrix.postgres }}
 
-  image:
-    needs: [validate, integration]
-    runs-on: ubuntu-24.04
+  binary:
+    name: binary / ${{ matrix.arch }}
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x64, arm64]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile
+      - name: Compile, exercise and pack the standalone executable
+        run: bin/build-binary ${{ matrix.arch }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: github.event_name == 'push' && github.ref_type == 'tag'
+        with:
+          name: psgmc-cli-${{ matrix.arch }}
+          path: .artifacts/release/psgmc-linux-${{ matrix.arch }}.tar.gz
+          include-hidden-files: true
+          if-no-files-found: error
+          compression-level: 0
+
+  image:
+    name: image / ${{ matrix.arch }}
+    needs: [validate, integration]
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        arch: [amd64, arm64]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -93,7 +127,7 @@ jobs:
             --label "org.opencontainers.image.revision=$GITHUB_SHA" -t psgmc:ci .
           docker run -d --name psgmc-ci psgmc:ci nodemon
           trap 'docker rm -f psgmc-ci >/dev/null' EXIT
-          docker exec psgmc-ci psgmui role apply --help
+          docker exec psgmc-ci psgmc role apply --help
           docker stop -t 5 psgmc-ci
           test "$(docker inspect -f '{{.State.ExitCode}}' psgmc-ci)" = 0
       - name: Verify the vault secret on a single-node Swarm
@@ -110,18 +144,20 @@ jobs:
           task=$(docker ps -q --filter label=com.docker.swarm.service.name=smoke_cli)
           docker exec "$task" cli connection list
       - if: github.event_name == 'push' && github.ref_type == 'tag'
-        run: docker save psgmc:ci | gzip -1 > "$RUNNER_TEMP/psgmc.tar.gz"
+        run: |
+          docker tag psgmc:ci "psgmc:ci-${{ matrix.arch }}"
+          docker save "psgmc:ci-${{ matrix.arch }}" | gzip -1 > "$RUNNER_TEMP/psgmc-${{ matrix.arch }}.tar.gz"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: github.event_name == 'push' && github.ref_type == 'tag'
         with:
-          name: psgmc-image
-          path: ${{ runner.temp }}/psgmc.tar.gz
+          name: psgmc-image-${{ matrix.arch }}
+          path: ${{ runner.temp }}/psgmc-${{ matrix.arch }}.tar.gz
           compression-level: 0
           retention-days: 1
 
   release:
     if: github.event_name == 'push' && github.ref_type == 'tag'
-    needs: [validate, integration]
+    needs: [validate, integration, binary]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -129,13 +165,16 @@ jobs:
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          name: psgmc-cli
+          pattern: psgmc-cli*
+          merge-multiple: true
           path: ${{ runner.temp }}/release
       - name: Publish the CLI to GitHub Releases
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP/release/psgmui" \
+          cd "$RUNNER_TEMP/release"
+          sha256sum psgmc psgmc-linux-x64.tar.gz psgmc-linux-arm64.tar.gz > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" psgmc psgmc-linux-x64.tar.gz psgmc-linux-arm64.tar.gz SHA256SUMS \
             --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
 
   publish:
@@ -149,19 +188,24 @@ jobs:
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          name: psgmc-image
+          pattern: psgmc-image-*
+          merge-multiple: true
           path: ${{ runner.temp }}
-      - name: Publish the tested image to GHCR
+      - name: Publish the tested images to GHCR under multi-platform tags
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           image="ghcr.io/${GITHUB_REPOSITORY,,}"
           printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           trap 'docker logout ghcr.io >/dev/null' EXIT
-          docker load -i "$RUNNER_TEMP/psgmc.tar.gz"
-          for tag in "$GITHUB_REF_NAME" "sha-$GITHUB_SHA" latest; do
-            docker tag psgmc:ci "$image:$tag"
-            docker push "$image:$tag"
+          sources=()
+          for arch in amd64 arm64; do
+            docker load -i "$RUNNER_TEMP/psgmc-$arch.tar.gz"
+            docker tag "psgmc:ci-$arch" "$image:sha-$GITHUB_SHA-$arch"
+            docker push "$image:sha-$GITHUB_SHA-$arch"
+            sources+=("$image:sha-$GITHUB_SHA-$arch")
           done
-          digest=$(docker image inspect "$image:sha-$GITHUB_SHA" --format '{{index .RepoDigests 0}}')
+          docker buildx imagetools create \
+            -t "$image:$GITHUB_REF_NAME" -t "$image:sha-$GITHUB_SHA" -t "$image:latest" "${sources[@]}"
+          digest="$image@$(docker buildx imagetools inspect "$image:sha-$GITHUB_SHA" --format '{{.Manifest.Digest}}')"
           printf 'Container image: %s\n' "$digest" >> "$GITHUB_STEP_SUMMARY"

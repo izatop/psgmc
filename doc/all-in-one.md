@@ -11,12 +11,12 @@ export PG_PASSWORD_FILE="$HOME/.config/psgmc/example-postgres.password"
 (umask 077; set -C; openssl rand -hex 32 > "$PG_PASSWORD_FILE") && chmod 0444 "$PG_PASSWORD_FILE"
 ```
 
-| Step                | Command                                                                                                                                      | Expected result                                                   |
-| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| Start both services | `docker compose up -d --wait`                                                                                                                | PostgreSQL passes its health check and the CLI stays up.          |
-| Save the connection | `docker compose exec -T cli psgmui connection add demo --host postgres --user postgres --tls disable --password-stdin < "$PG_PASSWORD_FILE"` | The CLI connects to PostgreSQL before saving the profile.         |
-| Inspect the roles   | `docker compose exec -T cli psgmui -p demo role list`                                                                                        | The JSON output includes the PostgreSQL login and built-in roles. |
-| Open the interface  | `docker compose exec cli psgmui`                                                                                                             | Browse roles and users with the arrow keys.                       |
-| Stop both services  | `docker compose down`                                                                                                                        | The database and vault remain in their respective named volumes.  |
+| Step                | Command                                                                                                                                     | Expected result                                                   |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| Start both services | `docker compose up -d --wait`                                                                                                               | PostgreSQL passes its health check and the CLI stays up.          |
+| Save the connection | `docker compose exec -T cli psgmc connection add demo --host postgres --user postgres --tls disable --password-stdin < "$PG_PASSWORD_FILE"` | The CLI connects to PostgreSQL before saving the profile.         |
+| Inspect the roles   | `docker compose exec -T cli psgmc -p demo role list`                                                                                        | The JSON output includes the PostgreSQL login and built-in roles. |
+| Open the interface  | `docker compose exec cli psgmc`                                                                                                             | Browse roles and users with the arrow keys.                       |
+| Stop both services  | `docker compose down`                                                                                                                       | The database and vault remain in their respective named volumes.  |
 
 This example uses the image's default non-TLS listener. For servers configured for TLS, keep the CLI default `verify-full` and use the hostname on the server certificate.

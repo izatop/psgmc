@@ -33,7 +33,7 @@ export function connectionUrl(context: Context, user: string, password: string) 
     return `postgresql://${login}@${host}:${settings.port}/${database}?sslmode=${settings.tls}`;
 }
 
-/** Keep saved profiles usable after psgmui changes the login that they connect with. */
+/** Keep saved profiles usable after psgmc changes the login that they connect with. */
 function updateProfiles(context: Context, user: string, change: {user?: string; password?: string}) {
     return withVault((v) => {
         const current = v.get(context.profile!);

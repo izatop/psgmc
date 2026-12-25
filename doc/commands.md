@@ -1,6 +1,6 @@
 # Command reference
 
-The tables show arguments after the executable. Run `psgmui` inside the container, followed by the arguments shown. Without arguments it opens the [terminal interface](#terminal-interface). For database, user and role commands, put `-p <profile>` (or `--profile <profile>`) before the command group. Add `-d <database>` (or `--database <database>`) to override the profile database for that invocation.
+The tables show arguments after the executable. Run `psgmc` inside the container, followed by the arguments shown. Without arguments it opens the [terminal interface](#terminal-interface). For database, user and role commands, put `-p <profile>` (or `--profile <profile>`) before the command group. Add `-d <database>` (or `--database <database>`) to override the profile database for that invocation.
 
 ### Terminal interface
 
@@ -23,7 +23,7 @@ The interface shows the current connection and database at the top. Every sectio
 | `Tab` `←` `→` `Ctrl+S` `Esc`       | Forms                                | Move between fields, choose an option, submit, or cancel.                      |
 | `q`                                | Sections                             | Quit. `Ctrl+C` quits from any view.                                            |
 
-A generated password is shown once, with a ready connection URL. `c` and `d` copy them through OSC 52, which works from inside a container when your terminal supports it. When you reset the password of a login that saved connections use on the same host and port, psgmui updates those connections.
+A generated password is shown once, with a ready connection URL. `c` and `d` copy them through OSC 52, which works from inside a container when your terminal supports it. When you reset the password of a login that saved connections use on the same host and port, psgmc updates those connections.
 
 ### Connections and databases
 
@@ -59,12 +59,12 @@ A generated password is shown once, with a ready connection URL. `c` and `d` cop
 
 Example for database `billing`, profile `production` and two existing logins. The administrator needs authority to create roles, transfer the database and grant access to its objects.
 
-| Step                      | Command                                                         | Result                                                                                                                                         |
-| ------------------------- | --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| Apply the preset          | `psgmui -p production -d billing role apply`                    | Creates or updates the two NOLOGIN roles in one transaction. Use the exact role names returned in JSON. Conflicting role names cause an error. |
-| Authorize deployment      | `psgmui -p production role grant billing_migrator deploy_login` | The migration role owns `billing` and can create schemas and application objects.                                                              |
-| Authorize the application | `psgmui -p production role grant billing_rw app_login`          | Grants membership in the database's read-write role.                                                                                           |
-| Run migrations            | `SET ROLE billing_migrator;`                                    | Execute this SQL at the start of **each migration database session**. Objects created by the migrator receive its default privileges.          |
+| Step                      | Command                                                        | Result                                                                                                                                         |
+| ------------------------- | -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Apply the preset          | `psgmc -p production -d billing role apply`                    | Creates or updates the two NOLOGIN roles in one transaction. Use the exact role names returned in JSON. Conflicting role names cause an error. |
+| Authorize deployment      | `psgmc -p production role grant billing_migrator deploy_login` | The migration role owns `billing` and can create schemas and application objects.                                                              |
+| Authorize the application | `psgmc -p production role grant billing_rw app_login`          | Grants membership in the database's read-write role.                                                                                           |
+| Run migrations            | `SET ROLE billing_migrator;`                                   | Execute this SQL at the start of **each migration database session**. Objects created by the migrator receive its default privileges.          |
 
 Read-write access covers CONNECT, schema USAGE, SELECT/INSERT/UPDATE/DELETE on tables, and SELECT/USAGE on sequences in existing non-system schemas. Default privileges cover future schemas, tables and sequences created by the migrator. Other creators have independent defaults. Row-level security still applies.
 
@@ -74,4 +74,4 @@ Existing objects keep their owners. For example, if a migration must alter a leg
 
 The template roles are bound to one database by its internal identifier (OID), not by its name. If you rename a database and create or restore another one under the old name, the roles stay bound to the original. `database list` then reports a `conflict`, the interface shows `conflict` in Templates, and `role apply` stops with the name of the database that holds the roles.
 
-Run `psgmui -p production -d billing role apply --rebind`, or press `a` in Templates and confirm. The roles keep their members and their rights in other databases, and the new database receives the preset privileges. Roles that can log in, have administrative attributes or were not created by psgmui are never taken over.
+Run `psgmc -p production -d billing role apply --rebind`, or press `a` in Templates and confirm. The roles keep their members and their rights in other databases, and the new database receives the preset privileges. Roles that can log in, have administrative attributes or were not created by psgmc are never taken over.

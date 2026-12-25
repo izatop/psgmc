@@ -33,7 +33,7 @@ export const ShellContext = createContext<Shell | undefined>(undefined);
  */
 export function useShell() {
     const shell = useContext(ShellContext);
-    if (!shell) throw new Error("The view is outside the psgmui shell");
+    if (!shell) throw new Error("The view is outside the psgmc shell");
     return shell;
 }
 

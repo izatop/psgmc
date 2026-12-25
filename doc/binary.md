@@ -1,30 +1,32 @@
 # Install the Linux CLI
 
-## Install from GitHub Releases
+Releases after 0.3.0 include a standalone executable for Linux on x86-64 and ARM64. [GitHub Actions](../.github/workflows/ci.yml) builds and tests it on each architecture. It contains the Bun runtime and needs glibc, as in Debian, Ubuntu, Fedora or RHEL. On Alpine Linux, use the [container image](images.md).
 
-With Bun on your `PATH`, you can run psgmui as a console utility. Each release from 0.3.0 includes a file named `psgmui` with the application and its JavaScript dependencies. Its shebang selects the installed Bun runtime. CI tests this bundle with Bun 1.4.5.
+## Install the standalone executable
 
 ```sh
-bun --version
-curl -fL https://github.com/izatop/psgmc/releases/latest/download/psgmui -o ./psgmui &&
-    sudo install -m 0755 ./psgmui /usr/local/bin/psgmui
-psgmui --help
+case "$(uname -m)" in
+    x86_64) arch=x64 ;;
+    aarch64) arch=arm64 ;;
+esac
+base=https://github.com/izatop/psgmc/releases/latest/download
+curl -fLO "$base/psgmc-linux-$arch.tar.gz" -fLO "$base/SHA256SUMS" &&
+    sha256sum --check --ignore-missing SHA256SUMS &&
+    tar -xzf "psgmc-linux-$arch.tar.gz" &&
+    sudo install -m 0755 psgmc /usr/local/bin/psgmc
+psgmc --help
 ```
 
-Then [open a vault](#open-a-vault-on-the-server) and run `psgmui connection add`. Run `psgmui` to open the interface or pass command arguments directly.
+Then [open a vault](#open-a-vault-on-the-server) and run `psgmc connection add`. Run `psgmc` to open the interface or pass command arguments directly.
 
-## Build a binary with the Bun runtime included
+## Install the script for Bun
 
-Build on a Linux machine matching the server's architecture and libc. Use the Bun version pinned in the [Dockerfile](../Dockerfile). The compiled executable includes the Bun runtime. Only the build host needs Bun and the TypeSec checkout.
+If [Bun](https://bun.sh) is on your `PATH`, you can download the much smaller `psgmc` file instead. It contains the application and its JavaScript dependencies, and its shebang selects the installed Bun runtime. CI tests this file with Bun 1.4.5.
 
-| Step                             | Command                                                                                                                     |
-| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| Fetch submodules                 | `git submodule update --init --recursive`                                                                                   |
-| Install workspace dependencies   | `bun install --frozen-lockfile`                                                                                             |
-| Compile from the repository root | `bun build --compile --production --define process.env.DEV=false packages/cli/src/main.mts --outfile .artifacts/bin/psgmui` |
-| Check the artifact               | `.artifacts/bin/psgmui --help`                                                                                              |
-| Copy to the server               | `scp .artifacts/bin/psgmui operator@server:psgmui`                                                                          |
-| Install on the server            | `sudo install -m 0755 ./psgmui /usr/local/bin/psgmui`                                                                       |
+```sh
+curl -fL https://github.com/izatop/psgmc/releases/latest/download/psgmc -o ./psgmc &&
+    sudo install -m 0755 ./psgmc /usr/local/bin/psgmc
+```
 
 ## Open a vault on the server
 
@@ -37,7 +39,7 @@ install -d -m 0700 "$HOME/.local/share/psgmc"
 export PSGMC_STORE="$HOME/.local/share/psgmc/profiles.sqlite"
 sudo mkdir -p /run/secrets
 sudo install -o "$(id -un)" -m 0400 "$PSGMC_KEY_FILE" /run/secrets/psgmc-key
-psgmui connection list
+psgmc connection list
 ```
 
-On a fresh vault the list is empty. Run `psgmui connection add` to save a connection, then `psgmui` to open the interface.
+On a fresh vault the list is empty. Run `psgmc connection add` to save a connection, then `psgmc` to open the interface.

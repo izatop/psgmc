@@ -12,7 +12,7 @@ import {tabs} from "./ui/theme.mjs";
  * @category cli
  */
 export async function main(argv: string[]) {
-    const root = new Command("psgmui")
+    const root = new Command("psgmc")
         .description("Manage PostgreSQL connections, databases, users and roles")
         .option("-p, --profile <name>", "Saved connection")
         .option("-d, --database <db>", "Override the profile database");

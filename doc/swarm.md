@@ -62,10 +62,10 @@ Compare the target name, UID, GID, and mode with the service's `secrets` entry i
 
 ## Operating the deployed CLI
 
-The image installs `psgmui` in `/usr/local/bin`. The earlier names `cli` and `psgmc` still work. The `nodemon` process keeps the task available between sessions and exits on SIGTERM or SIGINT.
+The image installs `psgmc` in `/usr/local/bin`. The name `cli` also works. The `nodemon` process keeps the task available between sessions and exits on SIGTERM or SIGINT.
 
 | Task                       | Command                                                            | Where to run it                                                               |
 | -------------------------- | ------------------------------------------------------------------ | ----------------------------------------------------------------------------- |
 | Locate the task            | `docker service ps <service>`                                      | Swarm manager.                                                                |
 | Find the running container | `docker ps --filter label=com.docker.swarm.service.name=<service>` | Node running the task.                                                        |
-| Open a session             | `docker exec -it <container-id> psgmui`                            | Task node. Use the current container ID after a service update or reschedule. |
+| Open a session             | `docker exec -it <container-id> psgmc`                             | Task node. Use the current container ID after a service update or reschedule. |

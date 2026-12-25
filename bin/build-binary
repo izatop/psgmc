@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# Compile the standalone Linux executable, exercise it against PostgreSQL and pack it for a release.
+# GitHub Actions runs this script on a native runner for each architecture.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+case "${1:-}" in
+    # The baseline runtime also starts on x86-64 processors without AVX2.
+    x64) target=bun-linux-x64-baseline platform=linux/amd64 ;;
+    arm64) target=bun-linux-arm64 platform=linux/arm64 ;;
+    *) echo "usage: bin/build-binary x64|arm64" >&2; exit 2 ;;
+esac
+
+output=.artifacts/release
+work=.artifacts/binary-$1
+project="psgmc-binary-$1-$$"
+mkdir -p "$output" "$work"
+
+cleanup() {
+    docker rm -f "$project" >/dev/null 2>&1 || true
+    docker network rm "$project" >/dev/null 2>&1 || true
+    rm -rf -- "$work"
+}
+trap cleanup EXIT
+
+bun build --compile --production --define process.env.DEV=false --target="$target" \
+    packages/cli/src/main.mts --outfile "$work/psgmc"
+
+# This password protects only the disposable PostgreSQL container below.
+password=$(openssl rand -hex 24)
+openssl rand 32 > "$work/key"
+docker network create "$project" >/dev/null
+docker run -d --name "$project" --network "$project" --network-alias postgres \
+    -e POSTGRES_PASSWORD="$password" postgres:18 >/dev/null
+for _ in {1..60}; do
+    docker exec "$project" pg_isready -q -h 127.0.0.1 -U postgres && break
+    sleep 1
+done
+
+docker run --rm -i --platform "$platform" --network "$project" -e PASSWORD="$password" -e PSGMC_STORE=/tmp/vault.sqlite \
+    -v "$PWD/$work/psgmc:/usr/local/bin/psgmc:ro" -v "$PWD/$work/key:/run/secrets/psgmc-key:ro" \
+    debian:bookworm-slim bash -euo pipefail <<'SMOKE'
+printf '%s' "$PASSWORD" | psgmc connection add smoke --host postgres --user postgres --tls disable --password-stdin
+psgmc -p smoke database add smoke
+psgmc -p smoke -d smoke role apply
+psgmc -p smoke database list | grep -q smoke_migrator
+{ sleep 6; printf q; } | timeout 30 script -qec 'stty cols 100 rows 30; psgmc -p smoke' /tmp/screen >/dev/null
+grep -q Connections /tmp/screen
+grep -q 'Users on smoke' /tmp/screen
+SMOKE
+
+tar -czf "$output/psgmc-linux-$1.tar.gz" -C "$work" psgmc
+echo "$output/psgmc-linux-$1.tar.gz"

@@ -6,7 +6,7 @@ USER bun
 RUN bun install --frozen-lockfile
 
 FROM dependencies AS build
-RUN bun build --compile --production --define process.env.DEV=false packages/cli/src/main.mts --outfile /app/psgmui
+RUN bun build --compile --production --define process.env.DEV=false packages/cli/src/main.mts --outfile /app/psgmc
 
 FROM dependencies AS migrations-build
 RUN bun build --compile packages/migrations/src/main.mts --outfile /app/psgmc-migrations
@@ -21,8 +21,8 @@ ENTRYPOINT ["/usr/local/bin/psgmc-migrations"]
 CMD ["init-secrets"]
 
 FROM runtime AS cli
-COPY --from=build /app/psgmui /usr/local/bin/psgmui
-RUN ln -s psgmui /usr/local/bin/cli && ln -s psgmui /usr/local/bin/psgmc
+COPY --from=build /app/psgmc /usr/local/bin/psgmc
+RUN ln -s psgmc /usr/local/bin/cli
 USER 1000:1000
-ENTRYPOINT ["/usr/local/bin/psgmui"]
+ENTRYPOINT ["/usr/local/bin/psgmc"]
 CMD ["interactive"]
