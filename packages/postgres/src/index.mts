@@ -153,6 +153,14 @@ export async function listDatabases(sql: SQL): Promise<DatabaseInfo[]> {
 }
 
 /**
+ * Create a database owned by the current login.
+ * @category postgres
+ */
+export async function createDatabase(sql: SQL, name: string) {
+    await sql.unsafe("CREATE DATABASE " + identifier(name));
+}
+
+/**
  * Describe a connectable database and the roles that the application template created for it.
  * @category postgres
  */
@@ -237,7 +245,9 @@ export async function dropPrincipal(sql: SQL, name: string, login: boolean) {
  */
 export async function changeMemberships(sql: SQL, changes: {role: string; user: string; grant: boolean}[]) {
     await sql.begin(async (tx) => {
-        for (const {role, user, grant} of changes) await membership(tx, role, user, grant);
+        for (const {role, user, grant} of changes) {
+            await membership(tx, role, user, grant);
+        }
     });
 }
 

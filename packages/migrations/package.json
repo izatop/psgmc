@@ -7,6 +7,8 @@
   },
   "dependencies": {
     "@commander-js/extra-typings": "catalog:",
+    "@typesec/runtime": "workspace:*",
+    "@typesec/tracer": "workspace:*",
     "commander": "catalog:"
   }
 }

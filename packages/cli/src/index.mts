@@ -1,42 +1,45 @@
 import {Command, CommanderError} from "@commander-js/extra-typings";
+import {runtime, use} from "@typesec/runtime";
 
 import {connections} from "./commands/connection.mjs";
 import {databases} from "./commands/database.mjs";
 import {roles} from "./commands/role.mjs";
 import {users} from "./commands/user.mjs";
 import {interactiveArgs} from "./interactive.mjs";
+import {PromptCancelled} from "./prompt.mjs";
 import {tabs} from "./ui/theme.mjs";
 
 /**
  * Run a flag-based command or guide the operator through a single operation.
+ * Failures set the exit code. SIGINT and SIGTERM stop the command through the runtime signal.
  * @category cli
  */
-export async function main(argv: string[]) {
+export async function execute(argv: string[]) {
+    const {signal} = runtime();
+    const stopped = Promise.withResolvers<void>();
+    signal.addEventListener("abort", () => stopped.resolve(), {once: true});
+    let resident = false;
+
     const root = new Command("psgmc")
         .description("Manage PostgreSQL connections, databases, users and roles")
         .option("-p, --profile <name>", "Saved connection")
         .option("-d, --database <db>", "Override the profile database");
     const ctx = () => root.opts();
     const groups = [connections(), databases(ctx), users(ctx), roles(ctx)];
-    for (const group of groups) root.addCommand(group);
+    for (const group of groups) {
+        root.addCommand(group);
+    }
 
     root.command("nodemon")
         .description("Keep a detached container running for docker exec sessions")
         .action(async () => {
-            await new Promise<void>((resolve) => {
-                // Hold the event loop open even when the container has no terminal.
-                const keepAlive = setInterval(() => {}, 86_400_000);
-                const stop = () => {
-                    clearInterval(keepAlive);
-                    process.off("SIGTERM", stop);
-                    process.off("SIGINT", stop);
-                    resolve();
-                };
+            // Hold the event loop open even when the container has no terminal.
+            const keepAlive = setInterval(() => {}, 86_400_000);
+            use().defer(() => clearInterval(keepAlive));
+            resident = true;
 
-                process.once("SIGTERM", stop);
-                process.once("SIGINT", stop);
-                console.log("Ready for docker exec sessions");
-            });
+            console.log("Ready for docker exec sessions");
+            await stopped.promise;
         });
 
     root.command("interactive [group] [operation]", {isDefault: true})
@@ -71,9 +74,11 @@ export async function main(argv: string[]) {
                     (argv.length === 1 || group.commands.some((cmd) => cmd.name() === argv[1])),
             );
         const args = !argv.length || bareCommand ? ["interactive", ...argv] : argv;
-        await root.parseAsync(args, {from: "user"});
+        await Promise.race([root.parseAsync(args, {from: "user"}), stopped.promise]);
+        // Stopping the resident command is its normal end.
+        if (signal.aborted && !resident) process.exitCode = String(signal.reason).endsWith("SIGTERM") ? 143 : 130;
     } catch (error) {
-        if (error instanceof Error && error.name === "ExitPromptError") {
+        if (error instanceof PromptCancelled) {
             process.exitCode = 130;
             return;
         }

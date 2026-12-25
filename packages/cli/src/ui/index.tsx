@@ -1,3 +1,4 @@
+import {runtime} from "@typesec/runtime";
 import {Box, render, Text, useApp} from "ink";
 import {type ReactNode, useMemo, useRef, useState} from "react";
 
@@ -141,5 +142,8 @@ export async function runInterface(context: Context, tab?: Tab) {
         alternateScreen: true,
         interactive: true,
     });
+
+    // Leave the alternate screen when the process receives SIGTERM.
+    runtime().signal.addEventListener("abort", () => app.unmount(), {once: true});
     await app.waitUntilExit();
 }

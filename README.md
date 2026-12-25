@@ -115,7 +115,7 @@ git clone --recurse-submodules https://github.com/izatop/psgmc.git
 cd psgmc
 bun install --frozen-lockfile
 bun run check && bun test
-bun run test:integration
+bin/test-in-docker .integration.test.
 ```
 
 Report bugs and suggest changes in [GitHub Issues](https://github.com/izatop/psgmc/issues).

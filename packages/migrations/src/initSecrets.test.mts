@@ -3,7 +3,7 @@ import {mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, unlinkSync} f
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 
-import {initSecrets} from "../../initSecrets.mjs";
+import {initSecrets} from "./initSecrets.mjs";
 
 test("initialize only the vault key and preserve its value across runs", () => {
     const root = mkdtempSync(join(tmpdir(), "psgmc-"));

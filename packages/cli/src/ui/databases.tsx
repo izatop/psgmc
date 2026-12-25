@@ -1,4 +1,4 @@
-import {applyApplicationRoles, type DatabaseInfo, identifier, listDatabases} from "@psgmc/postgres";
+import {applyApplicationRoles, createDatabase, type DatabaseInfo, listDatabases} from "@psgmc/postgres";
 import {Box, Text} from "ink";
 import {useState} from "react";
 
@@ -15,9 +15,7 @@ function NewDatabase() {
                 {
                     label: "Create database",
                     run: async (values) => {
-                        await queryPostgres(context, async (sql) => {
-                            await sql.unsafe("CREATE DATABASE " + identifier(values.name!));
-                        });
+                        await queryPostgres(context, (sql) => createDatabase(sql, values.name!));
                         selection.set("databases", values.name!);
                         close("Created database " + values.name);
                     },

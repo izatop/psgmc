@@ -1,6 +1,6 @@
 import {expect, test} from "bun:test";
 
-import {fit} from "../../theme.mjs";
+import {fit} from "./theme.mjs";
 
 test("fit names to terminal cells without passing control sequences through", () => {
     const wide = fit("数据库", 5);

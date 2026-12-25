@@ -1,24 +1,23 @@
 import type {Command} from "@commander-js/extra-typings";
-import {confirm, input, select} from "@inquirer/prompts";
 
 import {type Context, withVault} from "./io.mjs";
+import {ask, confirm} from "./prompt.mjs";
 
-async function choose(message: string, values: string[]) {
-    if (!values.length) throw new Error("No choices available for " + message);
-    const choices = values.map((value) => ({name: value, value}));
+async function choose(message: string, choices: string[]) {
+    if (!choices.length) throw new Error("No choices available for " + message);
 
-    return select({message, choices}, {output: process.stderr});
+    return ask({message, choices});
 }
 
-function field(message: string, required: boolean, defaultValue?: string) {
-    return input(
-        {message, default: defaultValue, validate: (value) => !required || !!value.trim() || "A value is required"},
-        {output: process.stderr},
-    );
+function selectProfile() {
+    const names = withVault((v) => v.names());
+    if (!names.length) throw new Error("Add a connection profile first (connection → add)");
+
+    return choose("Connection profile", names);
 }
 
 /**
- * Collect one operation through terminal menus and return its Commander arguments.
+ * Collect one operation through terminal prompts and return its Commander arguments.
  * @category cli
  */
 export async function interactiveArgs(groups: Command[], groupName: string, operation: string, context: Context = {}) {
@@ -29,15 +28,10 @@ export async function interactiveArgs(groups: Command[], groupName: string, oper
     const command = group.commands.find((cmd) => cmd.name() === operation);
     if (!command) throw new Error("Unknown operation: " + operation);
 
-    const selectProfile = async () => {
-        const names = withVault((v) => v.names());
-        if (!names.length) throw new Error("Add a connection profile first (connection → add)");
-        return choose("Connection profile", names);
-    };
     const args: string[] = [];
     if (groupName !== "connection") {
         args.push("--profile=" + (context.profile ?? (await selectProfile())));
-        const database = context.database ?? (await field("Database override (Enter for profile default)", false));
+        const database = context.database ?? (await ask({message: "Database override (Enter for profile default)"}));
         if (database) args.push("--database=" + database);
     }
 
@@ -47,7 +41,7 @@ export async function interactiveArgs(groups: Command[], groupName: string, oper
         positional.push(
             groupName === "connection" && operation !== "add"
                 ? await selectProfile()
-                : await field(arg.name(), arg.required),
+                : await ask({message: arg.name(), required: arg.required}),
         );
     }
 
@@ -69,20 +63,17 @@ export async function interactiveArgs(groups: Command[], groupName: string, oper
             case "--password-stdin":
                 continue;
             case "--rebind":
-                if (await confirm({message: option.description + "?", default: false}, {output: process.stderr}))
-                    args.push("--rebind");
+                if (await confirm(option.description + "?")) args.push("--rebind");
                 continue;
             case "--password":
-                if (
-                    await confirm(
-                        {message: "Enter the password manually? (No generates one)", default: false},
-                        {output: process.stderr},
-                    )
-                )
-                    args.push("--password");
+                if (await confirm("Enter the password manually? (No generates one)")) args.push("--password");
                 continue;
             default:
-                value = await field(option.long!.slice(2), option.mandatory, option.defaultValue);
+                value = await ask({
+                    message: option.long!.slice(2),
+                    required: option.mandatory,
+                    initial: option.defaultValue,
+                });
         }
 
         if (value) args.push(option.long + "=" + value);

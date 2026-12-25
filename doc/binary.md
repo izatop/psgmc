@@ -21,7 +21,7 @@ Then [open a vault](#open-a-vault-on-the-server) and run `psgmc connection add`.
 
 ## Install the script for Bun
 
-If [Bun](https://bun.sh) is on your `PATH`, you can download the much smaller `psgmc` file instead. It contains the application and its JavaScript dependencies, and its shebang selects the installed Bun runtime. CI tests this file with Bun 1.4.5.
+If [Bun](https://bun.sh) is on your `PATH`, you can download the much smaller `psgmc` file instead. It contains the application and its JavaScript dependencies, and its shebang selects the installed Bun runtime. CI tests this file with Bun 1.5.0.
 
 ```sh
 curl -fL https://github.com/izatop/psgmc/releases/latest/download/psgmc -o ./psgmc &&

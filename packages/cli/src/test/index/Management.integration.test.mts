@@ -6,7 +6,7 @@ import {SQL} from "bun";
 
 const entry = "/app/psgmc";
 const host = process.env.PSGMC_TEST_HOST;
-if (!host) throw new Error("Run bun run test:integration to provision an isolated PostgreSQL instance");
+if (!host) throw new Error("Run bin/test-in-docker .integration.test. to provision an isolated PostgreSQL instance");
 
 function cli(...args: string[]) {
     return invoke(args);

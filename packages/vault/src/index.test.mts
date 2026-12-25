@@ -5,7 +5,7 @@ import {mkdtempSync, readFileSync, rmSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 
-import {profile, Vault} from "../../index.mjs";
+import {profile, Vault} from "./index.mjs";
 
 test("persist only authenticated ciphertext and reject damaged records", () => {
     const dir = mkdtempSync(join(tmpdir(), "psgmc-"));
@@ -31,8 +31,10 @@ test("persist only authenticated ciphertext and reject damaged records", () => {
         }
 
         const file = readFileSync(path);
-        for (const sensitive of [name, data.host, data.user, data.password, data.database])
+        for (const sensitive of [name, data.host, data.user, data.password, data.database]) {
             expect(file.includes(sensitive)).toBeFalse();
+        }
+
         using reopened = new Vault(path, key);
         expect(reopened.get(name)).toEqual(data);
         reopened.save(name, {...data, port: 6543}, true);

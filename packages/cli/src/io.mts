@@ -2,10 +2,11 @@ import {randomBytes} from "node:crypto";
 import {lookup} from "node:dns/promises";
 import {readFileSync} from "node:fs";
 
-import {password as hiddenInput} from "@inquirer/prompts";
 import {connect} from "@psgmc/postgres";
 import {type Profile, Vault} from "@psgmc/vault";
 import type {SQL} from "bun";
+
+import {ask} from "./prompt.mjs";
 
 /**
  * Read a PostgreSQL password from a hidden terminal prompt or explicitly piped input.
@@ -17,9 +18,7 @@ export async function password(fromStdin: boolean | undefined, message: string) 
     if (!fromStdin && !process.stdin.isTTY)
         throw new Error("Use --password-stdin to supply a password without a terminal");
 
-    const value = fromStdin
-        ? (await Bun.stdin.text()).replace(/\r?\n$/, "")
-        : await hiddenInput({message}, {output: process.stderr});
+    const value = fromStdin ? (await Bun.stdin.text()).replace(/\r?\n$/, "") : await ask({message, secret: true});
     if (!value || value.includes("\0")) throw new Error("A nonempty PostgreSQL password is required");
     return value;
 }

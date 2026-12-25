@@ -8,7 +8,7 @@
       "vendor/*/packages/**"
     ],
     "catalog": {
-      "@types/bun": "1.4.5",
+      "@types/bun": "1.5.0",
       "radash": "12.1.1",
       "chalk": "6.0.1",
       "zod": "4.6.7",
@@ -42,12 +42,17 @@
     "test:docker": "bin/test-in-docker"
   },
   "devDependencies": {
-    "@types/bun": "latest",
+    "@types/bun": "catalog:",
     "@typesec/bootstrap": "workspace:*",
     "oxlint": "catalog:build",
     "typescript": "catalog:build"
   },
-  "peerDependencies": {
-    "typescript": "^7.1.2"
-  }
+  "overrides": {
+    "undici-types": "8.13.1"
+  },
+  "packageManager": "bun@1.5.0",
+  "trustedDependencies": [
+    "@types/bun",
+    "bun-types"
+  ]
 }

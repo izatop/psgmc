@@ -15,7 +15,7 @@ import {useState} from "react";
 
 import {type Context, generatePassword, queryPostgres, withVault} from "../io.mjs";
 import {Confirm, type Field, Form} from "./form.jsx";
-import {Facts, Keys, List, Message, Page, Panel, useLayout, useLoad, useShell} from "./shell.jsx";
+import {errorText, Facts, Keys, List, Message, Page, Panel, useLayout, useLoad, useShell} from "./shell.jsx";
 import {clean, color, fit} from "./theme.mjs";
 
 type Principal = {name: string; login: boolean; members: string[]};
@@ -41,7 +41,10 @@ function updateProfiles(context: Context, user: string, change: {user?: string; 
             const saved = v.get(name);
             return saved.host === current.host && saved.port === current.port && saved.user === user;
         });
-        for (const name of names) v.save(name, {...v.get(name), ...change}, true);
+        for (const name of names) {
+            v.save(name, {...v.get(name), ...change}, true);
+        }
+
         return names.length ? ". Updated saved connections: " + names.join(", ") : "";
     });
 }
@@ -251,7 +254,7 @@ function Memberships({principal, all}: {principal: Principal; all: Principal[]})
             await queryPostgres(context, (sql) => changeMemberships(sql, changes));
             close(`Changed ${changes.length} membership${changes.length > 1 ? "s" : ""} of ${principal.name}`);
         } catch (failure) {
-            setError(clean(failure instanceof Error ? failure.message : String(failure)));
+            setError(errorText(failure));
             setBusy(false);
         }
     };
